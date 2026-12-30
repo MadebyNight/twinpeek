@@ -1,0 +1,19 @@
+import { build } from 'esbuild';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+
+const read = path => readFile(path, 'utf8');
+const js = await build({
+  entryPoints: ['src/app.js'], bundle: true, write: false, minify: true,
+  mainFields: ['module', 'main'], format: 'iife', target: ['chrome100', 'firefox110', 'safari16'], legalComments: 'none'
+});
+const font = await readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
+const css = (await read('src/style.css')).replace('INTER_FONT', font.toString('base64'));
+const licenses = await Promise.all(['LICENSE', 'node_modules/gifenc/LICENSE.md', 'node_modules/lucide/LICENSE', 'node_modules/@fontsource-variable/inter/LICENSE'].map(read));
+const page = (await read('src/index.html'))
+  .replace('/* STYLES */', () => css)
+  .replace('/* SCRIPT */', () => js.outputFiles[0].text)
+  .replace('<!-- NOTICES -->', () => '<!--\n' + licenses.join('\n\n').replaceAll('--', '–') + '\n-->');
+await mkdir('dist', { recursive: true });
+await writeFile('dist/index.html', page);
+await writeFile('dist/.nojekyll', '');
+console.log('Built standalone dist/index.html (' + Math.round(Buffer.byteLength(page)/1024) + ' KiB)');

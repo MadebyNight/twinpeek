@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101113">
+<meta name="description" content="Drop in two videos or images. Compare them in sync, jump to the biggest change, and save a GIF or a self-contained HTML report. No uploads.">
+<title>TwinPeek — Compare videos & images locally</title>
+<link rel="canonical" href="https://madebynight.github.io/twinpeek/">
+<meta property="og:title" content="TwinPeek — Compare two videos or images">
+<meta property="og:description" content="Find the frame that changed. Send a draggable comparison in one HTML file.">
+<meta property="og:image" content="https://raw.githubusercontent.com/MadebyNight/twinpeek/main/assets/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23cefa75'/%3E%3Cpath d='M6 7h9L11 25H6zm15 0h5v18H17z' fill='%23101113'/%3E%3C/svg%3E">
+<style>/* STYLES */</style>
+</head>
+<body>
+<div id="workspace">
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M2 4Q2 2 4 2H17L10 30H4Q2 30 2 28ZM22 2H28Q30 2 30 4V28Q30 30 28 30H15Z"/></svg>TwinPeek</div>
+  <div class="local"><i data-i="ShieldCheck"></i><span data-zh="仅在本机处理">On this device</span></div>
+  <div class="grow"></div>
+  <button id="locale" class="quiet" aria-label="Language"><i data-i="Languages"></i><span>中文</span></button>
+  <a class="quiet" href="https://github.com/MadebyNight/twinpeek" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.79-.25.79-.56v-2.16c-3.25.71-3.94-1.4-3.94-1.4-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.26 3.4.96.11-.75.41-1.26.74-1.55-2.6-.29-5.32-1.3-5.32-5.78 0-1.28.45-2.32 1.2-3.13-.12-.3-.52-1.49.11-3.1 0 0 .98-.32 3.21 1.19a11.3 11.3 0 0 1 5.84 0c2.23-1.51 3.2-1.19 3.2-1.19.64 1.61.24 2.8.12 3.1.75.81 1.2 1.85 1.2 3.13 0 4.49-2.74 5.48-5.34 5.77.42.36.79 1.08.79 2.18v3.2c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg><span>GitHub</span></a>
+  <b class="sep"></b>
+  <button id="open"><i data-i="FolderOpen"></i><span data-zh="打开文件">Open files</span></button>
+  <div class="popover">
+    <button id="export" class="primary" aria-expanded="false"><i data-i="Download"></i><span data-zh="导出">Export</span><i data-i="ChevronDown"></i></button>
+    <div id="menu" hidden>
+      <button id="png"><i data-i="ImageDown"></i><span><strong data-zh="保存 PNG">Save PNG</strong><small data-zh="当前画面">Current frame</small></span></button>
+      <button id="gif"><i data-i="Clapperboard"></i><span><strong data-zh="循环 GIF">Looping GIF</strong><small></small></span></button>
+      <button id="report"><i data-i="FileCode2"></i><span><strong data-zh="交互式 HTML">Interactive HTML</strong><small></small></span></button>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="editor">
+    <div class="tools">
+      <div id="modes">
+        <button data-mode="wipe" aria-pressed="true"><i data-i="SquareSplitHorizontal"></i><span data-zh="滑动">Wipe</span></button>
+        <button data-mode="side"><i data-i="Columns2"></i><span data-zh="并排">Side by side</span></button>
+        <button data-mode="blend"><i data-i="Blend"></i><span data-zh="叠加">Blend</span></button>
+        <button data-mode="diff"><i data-i="Contrast"></i><span data-zh="差异">Difference</span></button>
+      </div>
+      <div class="grow"></div>
+      <div class="zoom"><button id="out" aria-label="Zoom out"><i data-i="Minus"></i></button><button id="fit" aria-label="Reset zoom">100%</button><button id="in" aria-label="Zoom in"><i data-i="Plus"></i></button></div>
+      <b class="sep"></b>
+      <button class="quiet" id="full" aria-label="Fullscreen"><i data-i="Maximize"></i></button>
+    </div>
+    <div id="stage">
+      <div id="screen">
+        <canvas id="view" width="1280" height="720" aria-label="Comparison"></canvas>
+        <span class="tag first">A</span><span class="tag second">B</span>
+        <div id="divider" tabindex="0" role="slider" aria-label="Reveal A" aria-valuemin="0" aria-valuemax="100"><span><i data-i="ChevronsLeftRight"></i></span></div>
+        <div id="mixbox" hidden><span>A</span><input type="range" id="mix" aria-label="Blend" min="0" max="100" value="50"><span>B</span></div>
+      </div>
+      <div id="drop" hidden><i data-i="Files"></i><span data-zh="松开以对比文件">Drop to compare</span></div>
+    </div>
+    <section id="transport">
+      <div class="track"><input id="seek" type="range" min="0" max="8" step="0.001" value="0" aria-label="Seek"></div>
+      <div class="row">
+        <button id="play" aria-label="Play"></button><button id="prev" aria-label="Step back"><i data-i="StepBack"></i></button><button id="next" aria-label="Step forward"><i data-i="StepForward"></i></button>
+        <div class="time"><span id="now"></span><em>/</em><span id="end"></span></div>
+        <div class="grow"></div>
+        <button id="loop" aria-pressed="true" aria-label="Loop"><i data-i="Repeat2"></i></button>
+        <select id="speed" aria-label="Speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option></select>
+        <select id="fps" aria-label="Step rate"><option>24 fps</option><option>25 fps</option><option selected>30 fps</option><option>50 fps</option><option>60 fps</option></select>
+      </div>
+    </section>
+  </section>
+  <aside>
+    <section class="sources">
+      <div class="row"><h2 data-zh="素材">Sources</h2><div class="grow"></div><button class="quiet" id="swap" aria-label="Swap sources"><i data-i="ArrowDownUp"></i><span data-zh="交换">Swap</span></button></div>
+      <div id="files"></div>
+      <button id="dropzone"><i data-i="Plus"></i><span data-zh="拖入两张图片或两段视频">Drop two images or videos</span></button>
+    </section>
+    <section id="sync">
+      <div class="row"><h2 data-zh="B 时间偏移">B offset</h2><div class="grow"></div><button class="quiet" id="reset" aria-label="Reset offset"><i data-i="RotateCcw"></i></button></div>
+      <div class="offset">
+        <button id="earlier" aria-label="Earlier"><i data-i="Minus"></i></button>
+        <input id="offset" aria-label="B offset in seconds" type="number" value="0" step="0.001">
+        <button id="later" aria-label="Later"><i data-i="Plus"></i></button>
+      </div>
+      <p id="offsetinfo"></p>
+    </section>
+    <section id="analysis">
+      <div class="row"><h2 data-zh="差异时间线">Difference map</h2><div class="grow"></div><i data-i="ChartNoAxesColumn"></i></div>
+      <div id="summary" hidden><canvas id="chart" width="640" height="110" role="slider" tabindex="0" aria-label="Difference map" aria-valuemin="0" aria-valuemax="100"></canvas><button class="quiet" id="peak"></button><button id="align" hidden></button></div>
+      <p id="hint" data-zh="扫描时间线，找到画面差异最大的时刻。">Find the moment your two clips differ most.</p>
+      <button id="scan"><i data-i="ScanLine"></i><span data-zh="扫描差异">Scan differences</span></button>
+    </section>
+  </aside>
+</main>
+<footer>
+  <button class="quiet" id="demo"><i data-i="Sunset"></i><span data-zh="灯塔示例">Lighthouse demo</span></button>
+  <button class="quiet" id="glitch"><i data-i="ScanLine"></i><span data-zh="找出闪屏">Find a glitch</span></button>
+  <span class="grow"></span>
+  <span class="shortcut"><kbd>Space</kbd> <span data-zh="播放 / 暂停">Play / Pause</span> <kbd>←</kbd><kbd>→</kbd> <span data-zh="步进">Step</span> <kbd>1–4</kbd> <span data-zh="对比模式">View</span></span>
+  <button class="quiet" id="keys"><i data-i="Keyboard"></i><span data-zh="快捷键">Shortcuts</span></button>
+</footer>
+</div>
+<input type="file" id="picker" multiple accept="image/*,video/*" hidden>
+<dialog id="shortcuts"><button id="close" aria-label="Close"><i data-i="X"></i></button><h2 data-zh="快捷键">Shortcuts</h2><div id="help"></div></dialog>
+<dialog id="work"><div class="row"><strong></strong><div class="grow"></div><span></span></div><progress max="1"></progress><button id="cancel" data-zh="取消">Cancel</button></dialog>
+<div id="toast" hidden role="status"></div>
+<script>/* SCRIPT */</script>
+<!-- NOTICES -->
+</body>
+</html>
