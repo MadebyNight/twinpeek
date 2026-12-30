@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
 
 const read = path => readFile(path, 'utf8');
 const js = await build({
@@ -17,4 +17,9 @@ const page = (await read('src/index.html'))
 await mkdir('dist', { recursive: true });
 await writeFile('dist/index.html', page);
 await writeFile('dist/.nojekyll', '');
+for (const [from, to] of [
+  ['docs/llms.txt', 'llms.txt'], ['docs/mcp.json', 'mcp.json'],
+  ['skills/twinpeek/SKILL.md', 'SKILL.md'], ['docs/agents.md', 'agents.md'],
+  ['LICENSE', 'LICENSE.txt']
+]) await copyFile(from, 'dist/' + to);
 console.log('Built standalone dist/index.html (' + Math.round(Buffer.byteLength(page)/1024) + ' KiB)');

@@ -1,0 +1,24 @@
+# TwinPeek
+
+> Compare local screenshots and videos, locate the largest sampled difference, and export evidence. The browser UI, command line and local MCP server share the same rendering and scoring code.
+
+## Use directly
+
+Run on a machine with Node.js 22+ and Chrome, Edge or a matching Playwright Chromium installation. The first invocation fetches the release package and dependencies. Supply two real local file paths, baseline first.
+
+```sh
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.1.0/twinpeek-1.1.0.tgz twinpeek before.webm after.webm --png change.png
+```
+
+Read JSON from stdout. Look at peakTime (seconds on A), peakScore (normalized mean absolute RGB difference), changed (peakScore > threshold) and artifacts. Video is sampled at 60 to 100 times. Use --full-resolution for same-sized stills. Positive offset means B is sampled later. A suggestedOffset is an absolute value, not a delta. Errors are JSON on stderr with exit code 2. With --fail-on-change a detected change exits 1.
+
+Choose new filenames in existing directories. The optional HTML report contains both complete original files and names. Share only if that is intended.
+
+## Agent interfaces
+
+- [Agent Skill](https://madebynight.github.io/twinpeek/SKILL.md) for visual regression workflows.
+- [MCP configuration](https://madebynight.github.io/twinpeek/mcp.json) for clients using mcpServers. The local stdio tool twinpeek_compare takes absolute a and b paths and returns structuredContent.
+- [Agent reference](https://madebynight.github.io/twinpeek/agents.md) with CLI, MCP, Node.js and browser examples.
+- [Interactive glitch demo](https://madebynight.github.io/twinpeek/#glitch) with a short checkout error in the second recording.
+- [Source and issues](https://github.com/MadebyNight/twinpeek)
+- [License](https://madebynight.github.io/twinpeek/LICENSE.txt) with the full MITNC-1.1 terms.

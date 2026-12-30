@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "twinpeek": {
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--package=https://github.com/MadebyNight/twinpeek/releases/download/v1.1.0/twinpeek-1.1.0.tgz",
+        "twinpeek",
+        "mcp"
+      ]
+    }
+  }
+}

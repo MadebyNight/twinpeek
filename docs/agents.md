@@ -40,11 +40,11 @@ node bin/twinpeek.mjs compare snapshots/before.png snapshots/after.png --thresho
 
 Exit code `0` means the command completed without a change gate failure, `1` means `--fail-on-change` found `changed: true`, and `2` means an input or execution error. Errors are JSON on stderr. Without `--fail-on-change`, inspect `changed` in the JSON result. For an artifact in CI, make its parent directory first and supply a new `--png` path. Use `--full-resolution` only for same-sized still images. It measures native-resolution RGB after compositing transparency on black. TwinPeek rejects this flag on videos or mismatched sizes.
 
-Useful result fields include `schemaVersion`, `sources`, `start`, `end`, `samples`, `peakTime`, `peakScore`, `frameTime`, `threshold`, `changed`, `suggestedOffset`, `confidence`, and `artifacts`. Scores are normalized from `0` to `1`. The field `peakTime` is the highest sampled difference, while `frameTime` is the exported frame. `suggestedOffset` can be `null` when there is no reliable timing suggestion. `artifacts` contains paths only for requested outputs.
+Useful result fields include `schemaVersion`, `sources`, `start`, `end`, `samples`, `peakTime`, `peakScore`, `frameTime`, `threshold`, `changed`, `suggestedOffset`, `confidence`, and `artifacts`. Scores are normalized from `0` to `1`. The field `peakTime` is the time of the largest sampled difference and `frameTime` is the time of the exported frame. `suggestedOffset` can be `null` when there is no reliable timing suggestion. `artifacts` contains paths only for requested outputs.
 
 ## MCP
 
-Add this entry to an MCP client's `mcpServers` configuration, replacing the path with the absolute path to your checkout:
+Use the [ready-to-copy npx configuration](https://madebynight.github.io/twinpeek/mcp.json) to launch the pinned release. Alternatively, use a local checkout with the following configuration. Replace the path with the absolute path to the CLI.
 
 ```json
 {
@@ -98,4 +98,4 @@ console.log(result.peakTime, result.changed);
 
 The browser method returns Blobs. Browser codec support determines which media formats can be read. Sampling may miss very short changes between frames, and an offset suggestion is only an estimate. A report is portable because it contains the originals, so its size grows with the files. The combined input limit for an HTML report is 100 MiB.
 
-TwinPeek is source available under [MITNC-1.1](../LICENSE). Read the license before reuse or redistribution.
+TwinPeek is source available under [MITNC-1.1](https://github.com/MadebyNight/twinpeek/blob/main/LICENSE). Read the license before reuse or redistribution.

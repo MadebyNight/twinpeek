@@ -16,6 +16,8 @@ Everything runs locally. No account, install, watermark, or API key.
 
 ## Run it from an agent
 
+[Agent instructions](https://madebynight.github.io/twinpeek/llms.txt) · [MCP config](https://madebynight.github.io/twinpeek/mcp.json) · [SKILL.md](https://madebynight.github.io/twinpeek/SKILL.md)
+
 With Node.js 22+ and a local Chrome or Edge installation, try a pair of recordings from a terminal. The first run downloads the pinned package and its dependencies.
 
 ```sh
