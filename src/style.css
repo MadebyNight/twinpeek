@@ -102,6 +102,32 @@ p{color:var(--dim);font-size:12.5px;line-height:1.55}
 #chart{width:100%;height:54px;cursor:crosshair;display:block}
 #peak{padding:0;font-size:12px;color:var(--mint);min-height:26px}
 #align{color:var(--mint);margin:3px 0 0}
+#diffbounds{position:absolute;z-index:4;outline:2px solid #ff815d;box-shadow:0 0 0 3px #0007;pointer-events:none;border-radius:2px}
+#diffbounds span{position:absolute;left:-2px;bottom:calc(100% + 3px);white-space:nowrap;background:#ff815d;color:#211711;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700}
+#analysis{min-width:0}
+#quick .method-note{margin:-2px 0 11px}
+#precision{border-top:1px solid #34383b;margin-top:18px;padding-top:17px}
+#precision .row{margin-bottom:6px}
+.precision-badge{font-size:9px;letter-spacing:.09em;font-weight:740;color:#c6f492;background:#cbf97712;border:1px solid #cbf97730;border-radius:5px;padding:3px 6px;white-space:nowrap}
+#precision-note{font-size:11.5px;color:#b6bfc0}
+#exact{width:100%;margin-top:12px;border-color:#a9d466;color:#e7ffc2;background:#33452d;font-weight:650;justify-content:flex-start}
+#exact:hover:not(:disabled){background:#476339}
+#exact .lucide{color:var(--mint)}
+#precision-feedback:empty{display:none}
+#precision-progress{height:5px;margin:10px 0 4px;accent-color:var(--mint)}
+#precision-status{margin-top:8px;color:#d5e5d0}
+#precision-error{margin-top:8px;color:#ff9b86;overflow-wrap:anywhere}
+#precision-result{margin-top:14px;padding:14px 12px;background:#242a29;border:1px solid #3a4942;border-radius:10px}
+.precision-verdict{font-size:13px;font-weight:730;color:var(--mint);margin-bottom:11px}
+.precision-verdict.changed{color:#ff9b86}
+.precision-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.precision-grid div{padding:7px 8px;border:1px solid #39443f;border-radius:7px;background:#1a2220;min-width:0}
+.precision-grid small{font-size:10px}
+.precision-grid strong{display:block;font-size:14px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+#precision-detail{margin-top:10px;font-size:11px;overflow-wrap:anywhere}
+.precision-actions{display:grid;gap:6px;margin-top:11px}
+.precision-actions button{width:100%;justify-content:flex-start;text-align:left;font-size:11.5px;min-height:32px;padding:5px 9px}
+#precision-peak{border-color:#96c95b;color:#dcffad}
 footer{border-top:1px solid #292b2e;padding:12px 0 20px;gap:16px;color:var(--dim);font-size:11px}
 footer .quiet{font-size:12px;padding:0 4px}
 .shortcut{gap:5px}.shortcut span{margin:0 10px 0 2px}
@@ -123,7 +149,7 @@ progress{width:100%;margin:17px 0 10px}
   main{padding:16px 0;gap:15px}#modes button{font-size:11px;min-height:30px;gap:4px;padding:0 8px}
   .tools{margin-bottom:13px}.tools .sep{display:none}.zoom button{padding:0 6px}
   #modes .lucide{display:none}aside{grid-template-columns:1fr 1fr}.sources{grid-column:1/-1}
-  aside>section+section{border:none;border-top:1px solid var(--line)}#analysis{border-left:1px solid var(--line)}
+  aside>section+section{border:none;border-top:1px solid var(--line)}#sync,#analysis{grid-column:1/-1}
   #files{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.file{gap:8px}.file>svg{display:none}
   #transport{padding-top:7px}#transport .row{margin-top:2px}#transport .time{margin-left:5px}
   .tag{top:9px;width:23px;height:23px;font-size:11px}.first{left:9px}.second{right:9px}

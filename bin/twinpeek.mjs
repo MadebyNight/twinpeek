@@ -17,13 +17,16 @@ Options
   --threshold FRACTION   Change threshold from 0 to 1
   --png PATH             Write a comparison PNG
   --report PATH          Write an HTML report
-  --fail-on-change       Exit with code 1 when changed is true
+  --fail-on-change       Exit 1 on change. Exact checks require full inputs
   --full-resolution      Measure same-size stills at native resolution
+  --exact                Compare every overlapping frame at native resolution
+  --vmaf                 Add FFmpeg libvmaf to --exact video (A is reference)
   --help                 Show this help
   --version              Print the package version
 
 Examples
   twinpeek before.png after.png --mode diff --png changes.png
+  twinpeek reference.mp4 encode.mp4 --exact --vmaf
   twinpeek compare before.mp4 after.mp4 --at 3.5 --offset -0.2 --fail-on-change
 `;
 
@@ -68,6 +71,8 @@ function parse(args) {
     const arg = input[i];
     if (arg === '--fail-on-change') { failOnChange = true; continue; }
     if (arg === '--full-resolution') { values.fullResolution = true; continue; }
+    if (arg === '--exact') { values.exact = true; continue; }
+    if (arg === '--vmaf') { values.vmaf = true; continue; }
     if (arg === '--offset') { values.offset = numberOption(arg, input[++i]); continue; }
     if (arg === '--at') { values.at = numberOption(arg, input[++i], { min: 0 }); continue; }
     if (arg === '--split') { values.split = numberOption(arg, input[++i], { min: 0, max: 1 }); continue; }
@@ -87,6 +92,7 @@ function parse(args) {
     paths.push(arg);
   }
   if (paths.length !== 2) throw usageError('Provide exactly two input paths: A B');
+  if (values.vmaf && !values.exact) throw usageError('--vmaf requires --exact');
   return { options: { a: paths[0], b: paths[1], ...values }, failOnChange };
 }
 
@@ -109,6 +115,9 @@ async function main() {
   const { options, failOnChange } = parse(args);
   const { comparePaths } = await import('../agent/engine.mjs');
   const result = await comparePaths(options);
+  if (failOnChange && options.exact && !result.coverage?.fullInputs) {
+    throw new Error('Exact change gate requires both full inputs. Rerun without --fail-on-change to inspect the overlap.');
+  }
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (failOnChange && result.changed === true) process.exitCode = 1;
 }

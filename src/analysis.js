@@ -59,7 +59,7 @@ function pixelDifference(a, b) {
   return total / (WIDTH * HEIGHT * 3 * 255);
 }
 
-function estimateShift(left, right, duration) {
+export function estimateShift(left, right, duration, frameAccurate = false) {
   const count = left.length;
   const step = duration / count;
   const maxLag = Math.min(Math.floor(count * 0.16), Math.floor(3 / step));
@@ -69,13 +69,15 @@ function estimateShift(left, right, duration) {
   // on the same A frames rather than rewarding a shift that drops hard frames.
   const first = maxLag;
   const last = count - maxLag;
-  let motion = 0;
+  let motionA = 0, motionB = 0;
   for (let i = first + 1; i < last; i++) {
-    motion += (distance(left[i], left[i - 1]) +
-               distance(right[i], right[i - 1])) / 2;
+    motionA += distance(left[i], left[i - 1]);
+    motionB += distance(right[i], right[i - 1]);
   }
-  motion /= Math.max(1, last - first - 1);
-  if (motion < 0.008) return { shift: null, confidence: 0 };
+  // A one-sided flash can disappear beyond the search window at a large
+  // lag. Without motion in both inputs there is no evidence for alignment.
+  const motion = Math.min(motionA, motionB) / Math.max(1, last - first - 1);
+  if (motion < (frameAccurate ? 0.001 : 0.008)) return { shift: null, confidence: 0 };
 
   const candidates = [];
   for (let lag = -maxLag; lag <= maxLag; lag++) {
@@ -87,7 +89,7 @@ function estimateShift(left, right, duration) {
   const best = candidates[0];
   const baseline = candidates.find(item => item.lag === 0).error;
   const improvement = (baseline - best.error) / Math.max(baseline, 0.00001);
-  const alternative = candidates.find(item => Math.abs(item.lag - best.lag) > 2);
+  const alternative = candidates.find(item => Math.abs(item.lag - best.lag) > (frameAccurate ? 0 : 2));
   const separation = alternative
     ? (alternative.error - best.error) / Math.max(alternative.error, 0.00001)
     : 0;

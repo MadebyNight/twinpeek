@@ -30,6 +30,8 @@ function clock(t) {
 let chinese = navigator.language.startsWith('zh');
 try { chinese = (localStorage.getItem('twinpeek-lang') || navigator.language).startsWith('zh'); } catch {}
 let sources, analysis, timer, target, busy, dragging;
+let precisionResult = null, precisionError = null, precisionStatus = '', precisionProgress = 0;
+let precisionLocated = false, precisionLocateTime = 0;
 let playing = false, epoch = 0, loop = true, generation = 0;
 let range = {start:0, end:8};
 const state = { mode:'wipe', split:.47, blend:.5, time:0, offset:0, zoom:1, panX:0, panY:0 };
@@ -86,6 +88,7 @@ function translate() {
   }
   updateCards();
   controls();
+  renderPrecision();
 }
 function updateCards() {
   $('files').replaceChildren(...sources.map((source, index) => {
@@ -118,6 +121,7 @@ function layout() {
 }
 function paint() {
   render(view, sources, state);
+  renderBounds();
 }
 function reveal(value) {
   state.split = bound(value, 0, 1);
@@ -196,6 +200,7 @@ function updateTime() {
   $('seek').value = state.time;
   $('seek').style.setProperty('--p', (span() ? (state.time - range.start) / span() * 100 : 0) + '%');
   if (analysis) chart();
+  renderBounds();
 }
 function controls() {
   range = rangeFor(sources, state.offset);
@@ -204,9 +209,10 @@ function controls() {
   $('seek').min = range.start; $('seek').max = range.end;
   for (const id of ['play','seek','next','prev','speed','fps','loop','gif']) $(id).disabled = !span();
   $('sync').hidden = sources.some(s => s.kind === 'image');
-  $('offset').value = state.offset.toFixed(3);
+  $('offset').value = String(Number(state.offset.toFixed(7)));
   $('offsetinfo').textContent = text('Seconds · ±1 step at ', '单位为秒，步长按 ') + $('fps').value;
-  $('analysis').hidden = !span();
+  $('analysis').hidden = false;
+  $('quick').hidden = !span();
   $('hint').hidden = !!analysis;
   $('summary').hidden = !analysis;
   $('align').hidden = !analysis?.shift;
@@ -220,8 +226,108 @@ function controls() {
     : oversized ? text('100 MiB combined limit','两份文件合计上限 100 MiB')
     : text('Includes both original files and names','包含两份原文件和文件名');
   $('gif').querySelector('small').textContent = span() ? text('Up to 6 seconds from playhead','从当前位置开始，最长 6 秒') : text('Open a video to enable','请先打开视频');
+  const exactReady = localPair() && sources[0].kind === sources[1].kind &&
+    sources[0].width === sources[1].width && sources[0].height === sources[1].height;
+  $('exact').disabled = !exactReady || !!busy;
+  $('precision-note').textContent = !localPair()
+    ? text('Open two local files to compare every pixel or frame.', '打开两份本地文件，即可逐像素或逐帧比较。')
+    : !exactReady
+      ? text('Use two images or two videos with matching dimensions.', '请选择两张或两段同尺寸的图片或视频。')
+      : sources[0].kind === 'video'
+        ? text('Every frame at source resolution. Videos need matching constant frame rates and a whole-frame offset. Longer clips may take time.',
+          '按原始分辨率逐帧比较。视频须采用相同的固定帧率，偏移须为整帧。长视频可能较慢。')
+        : text('Compare every pixel at the original image resolution.', '以图片原始分辨率比较每一个像素。');
   playIcon();
   updateTime();
+}
+function resetPrecision() {
+  precisionResult = null;
+  precisionError = null;
+  precisionStatus = '';
+  precisionProgress = 0;
+  precisionLocated = false;
+  precisionLocateTime = 0;
+  renderPrecision();
+}
+function renderBounds() {
+  const box = precisionResult?.peakBounds;
+  const overlay = $('diffbounds');
+  const visible = precisionLocated && box && state.mode === 'diff' &&
+    Math.abs(state.time - precisionLocateTime) < .002;
+  overlay.hidden = !visible;
+  if (!visible) return;
+  const source = sources[0];
+  const scale = Math.min(view.width / source.width, view.height / source.height) * state.zoom;
+  const x = (view.width - source.width * scale) / 2 + state.panX * view.width + box.x * scale;
+  const y = (view.height - source.height * scale) / 2 + state.panY * view.height + box.y * scale;
+  overlay.style.left = x / view.width * 100 + '%';
+  overlay.style.top = y / view.height * 100 + '%';
+  overlay.style.width = Math.max(2, box.width * scale / view.width * 100) + '%';
+  overlay.style.height = Math.max(2, box.height * scale / view.height * 100) + '%';
+}
+function renderPrecision() {
+  const result = precisionResult;
+  $('precision-result').hidden = !result;
+  $('precision-error').hidden = !precisionError;
+  $('precision-error').textContent = precisionError
+    ? text('Exact comparison failed. ', '精确比较失败。') + precisionError : '';
+  $('precision-progress').hidden = precisionStatus !== 'working';
+  $('precision-progress').value = precisionProgress;
+  $('precision-status').hidden = !precisionStatus;
+  $('precision-status').textContent = precisionStatus === 'working'
+    ? text('Comparing every frame · ', '正在逐帧比较 · ') + Math.round(precisionProgress * 100) + '%'
+    : precisionStatus === 'cancelled' ? text('Comparison cancelled.', '已取消比较。')
+    : precisionStatus === 'complete' ? text('Comparison complete.', '比较已完成。')
+    : '';
+  if (!result) { renderBounds(); return; }
+  const coverage = result.coverage || {};
+  const quality = result.quality || {};
+  const numeric = (value, digits = 3) => Number.isFinite(value) ? value.toFixed(digits) : '—';
+  const psnr = quality.perfect ? '∞ dB' : Number.isFinite(quality.psnrDb)
+    ? quality.psnrDb.toFixed(2) + ' dB' : '—';
+  const verdict = $('precision-verdict');
+  verdict.classList.toggle('changed', !!result.changed);
+  verdict.textContent = result.changed
+    ? text('Difference found', '发现画面差异')
+    : text('No difference found', '未发现画面差异');
+  const entries = [
+    [text('Frames compared', '已比较帧数'), String(coverage.framesCompared ?? result.samples ?? '—')],
+    [text('Changed frames', '差异帧数'), String(result.changedFrames ?? '—')],
+    ['SSIM', numeric(quality.ssim, 4)],
+    ['PSNR', psnr]
+  ];
+  $('precision-metrics').replaceChildren(...entries.map(([name, value]) => {
+    const tile = document.createElement('div');
+    tile.append(Object.assign(document.createElement('small'), {textContent:name}),
+      Object.assign(document.createElement('strong'), {textContent:value}));
+    return tile;
+  }));
+  const first = result.firstChangedTime == null ? text('No changed frame', '没有差异帧')
+    : text('First change', '首个差异') + ' ' + clock(result.firstChangedTime) +
+      (result.firstChangedFrame == null ? '' : ' · #' + result.firstChangedFrame);
+  const peak = text('Peak', '峰值') + ' ' + clock(result.peakTime) +
+    (result.peakFrame == null ? '' : ' · #' + result.peakFrame);
+  const completion = coverage.complete === false
+    ? text(' · Incomplete', ' · 未完成') : '';
+  const overlap = coverage.fullInputs === false && Number.isInteger(coverage.framesCompared)
+    ? text(' · Overlap ', ' · 重叠范围 ') +
+      `A #${coverage.startFrameA}–#${coverage.startFrameA + coverage.framesCompared - 1} / ${coverage.totalFramesA} · ` +
+      `B #${coverage.startFrameB}–#${coverage.startFrameB + coverage.framesCompared - 1} / ${coverage.totalFramesB}` +
+      ` (${clock(result.start)}–${clock(result.end)})`
+    : '';
+  const bounds = result.peakBounds
+    ? text(' · changed region ', ' · 差异区域 ') +
+      `x=${result.peakBounds.x}, y=${result.peakBounds.y} · ${result.peakBounds.width} × ${result.peakBounds.height}`
+    : '';
+  $('precision-detail').textContent = first + ' · ' + peak + completion + overlap + bounds;
+  $('precision-first').hidden = result.firstChangedTime == null;
+  $('precision-first').textContent = text('Go to first change · ', '定位首个差异 · ') +
+    (result.firstChangedTime == null ? '' : clock(result.firstChangedTime));
+  $('precision-peak').textContent = text('Locate peak difference · ', '定位峰值差异 · ') + clock(result.peakTime);
+  $('precision-align').hidden = result.suggestedOffset == null;
+  $('precision-align').textContent = result.suggestedOffset == null ? ''
+    : text('Set B offset to ', '将 B 偏移设为 ') + preciseSigned(result.suggestedOffset);
+  renderBounds();
 }
 function pause() {
   playing = false;
@@ -278,6 +384,7 @@ function changeOffset(value) {
   pause();
   state.offset = clampOffset(sources, value);
   analysis = null;
+  resetPrecision();
   controls();
   jump(state.time);
 }
@@ -298,6 +405,7 @@ $('swap').onclick = () => {
   state.time += state.offset;
   state.offset *= -1;
   analysis = null;
+  resetPrecision();
   updateCards(); controls(); setMode(state.mode); jump(state.time);
 };
 
@@ -309,6 +417,7 @@ function install(pair) {
   sources = pair;
   state.time = state.offset = 0;
   analysis = null;
+  resetPrecision();
   updateCards(); controls(); setMode(state.mode); zoom(1);
   jump(0);
 }
@@ -390,8 +499,66 @@ async function task(title, callback, cancellable = true) {
   try {
     await callback({signal:controller.signal, progress});
   } catch (e) { warn(e); }
-  finally { dialog.close(); busy = null; }
+  finally { dialog.close(); busy = null; controls(); }
 }
+
+const preciseSigned = n => (n < 0 ? '' : '+') + Number(n.toFixed(7)) + ' s';
+function precisionFrameTime(time) {
+  const fps = precisionResult?.coverage?.fps;
+  return Number.isFinite(fps) && fps > 0
+    ? bound(time + .5 / fps, range.start, Math.max(range.start, range.end - .001))
+    : time;
+}
+$('exact').onclick = async () => {
+  if ($('exact').disabled || busy) return;
+  pause();
+  resetPrecision();
+  precisionStatus = 'working';
+  renderPrecision();
+  const files = sources.map(source => source.file);
+  const offset = state.offset;
+  await task(text('Comparing every frame…', '正在逐帧比较…'), async ({signal, progress}) => {
+    try {
+      const {result} = await compare(files, {
+        exact: true, offset, signal,
+        onProgress: fraction => {
+          precisionProgress = bound(fraction, 0, 1);
+          progress(precisionProgress);
+          renderPrecision();
+        }
+      });
+      if (signal.aborted) throw new DOMException('Comparison cancelled', 'AbortError');
+      precisionResult = result;
+      precisionProgress = 1;
+      precisionStatus = 'complete';
+      renderPrecision();
+    } catch (error) {
+      precisionStatus = error.name === 'AbortError' ? 'cancelled' : 'failed';
+      precisionError = error.name === 'AbortError' ? null : error.message || String(error);
+      renderPrecision();
+      throw error;
+    }
+  });
+  controls();
+  renderPrecision();
+};
+$('precision-first').onclick = () => {
+  if (!precisionResult || precisionResult.firstChangedTime == null) return;
+  precisionLocated = false;
+  jump(precisionFrameTime(precisionResult.firstChangedTime));
+};
+$('precision-peak').onclick = async () => {
+  if (!precisionResult) return;
+  precisionLocateTime = precisionFrameTime(precisionResult.peakTime);
+  precisionLocated = true;
+  setMode('diff');
+  await jump(precisionLocateTime);
+  renderBounds();
+};
+$('precision-align').onclick = () => {
+  if (precisionResult?.suggestedOffset == null) return;
+  changeOffset(precisionResult.suggestedOffset);
+};
 
 function chart() {
   const c = $('chart'), ctx = c.getContext('2d');

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyze } from '../src/analysis.js';
+import { analyze, estimateShift } from '../src/analysis.js';
+
+test('one isolated flash on a static reference never produces an offset', () => {
+  const a = Array.from({ length: 120 }, () => [0]);
+  const b = a.map((_, i) => [Number(i === 37)]);
+  for (const pair of [[a,b], [b,a]]) {
+    assert.deepEqual(estimateShift(...pair, 4, true), { shift: null, confidence: 0 });
+  }
+});
 
 function frameAt(t, still = false) {
   const width = 80;

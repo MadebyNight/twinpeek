@@ -10,6 +10,10 @@ const js = await build({
 const font = await readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
 const css = (await read('src/style.css')).replace('INTER_FONT', font.toString('base64'));
 const licenses = await Promise.all(['LICENSE', 'node_modules/gifenc/LICENSE.md', 'node_modules/lucide/LICENSE', 'node_modules/@fontsource-variable/inter/LICENSE'].map(read));
+const bunny = JSON.parse(await read('node_modules/mediabunny/package.json'));
+licenses.push(`Mediabunny ${bunny.version} (MPL-2.0). Unmodified source including notices:
+https://registry.npmjs.org/mediabunny/-/mediabunny-${bunny.version}.tgz\n` +
+  await read('node_modules/mediabunny/LICENSE'));
 const page = (await read('src/index.html'))
   .replace('/* STYLES */', () => css)
   .replace('/* SCRIPT */', () => js.outputFiles[0].text)

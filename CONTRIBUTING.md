@@ -26,17 +26,24 @@ npm run build
 npx playwright install chromium
 npm run test:e2e
 npm run test:agent
+npm run test:precision
 ```
 
 The browser test opens `dist/index.html` and an exported report offline.
 It generates synthetic images and videos inside the browser.
 If the Playwright Chromium binary is unavailable, the script tries local Chrome.
+The precision suite needs FFmpeg with libvpx-vp9 to generate lossless videos.
+It checks a single-frame flash, a one-pixel 4K edit, inverse fine stripes,
+timestamp gaps, whole-frame offsets and parity across browser, CLI and MCP.
+The optional VMAF unit test uses ffprobe and FFmpeg with libvmaf.
 
 ## Source map
 
 - `src/index.html`, `src/style.css`, and `src/app.js` define the interface and controls.
 - `src/media.js` loads files and seeks. `src/render.js` draws comparison modes.
 - `src/analysis.js` samples frames. `src/export.js` and `src/viewer.js` create and run exports.
+- `src/exact.js` pairs and counts decoded frames. `src/precision-metrics.js` scores full rasters.
+- `agent/vmaf.mjs` runs the optional local VMAF comparison for Node, CLI and MCP.
 - `src/demo.js` and `src/glitch.js` draw the built-in examples.
 - `src/compare.js` exposes the browser API. `agent/engine.mjs` drives it for the CLI and MCP.
 - `scripts/build.mjs` bundles the app into `dist/index.html`.

@@ -19,15 +19,17 @@ const inputSchema = {
   threshold: z.number().min(0).max(1).optional().describe('Normalized difference threshold used for changed. Example: 0.08.'),
   png: absolutePath.optional().describe('Absolute output path for a comparison PNG. Parent directory must exist.'),
   report: absolutePath.optional().describe('Absolute output path for a standalone HTML comparison report. Parent directory must exist.'),
+  exact: z.boolean().optional().describe('Measure native RGB for every overlapping frame. Requires equal dimensions and matching constant frame rates for videos. Includes coverage, firstChangedFrame, peakBounds, PSNR and SSIM.'),
+  vmaf: z.boolean().optional().describe('Also measure VMAF with local FFmpeg, ffprobe and libvmaf. Requires exact videos. A is the reference.'),
   fullResolution: z.boolean().optional().describe('Measure same-sized still images at native resolution. Omit for videos.')
 };
 
 /** Start the local, stdio-only TwinPeek MCP server. */
 export async function serve() {
-  const server = new McpServer({ name: 'twinpeek', version: '1.1.0' });
+  const server = new McpServer({ name: 'twinpeek', version: '1.2.0' });
   server.registerTool('twinpeek_compare', {
     title: 'Compare two local images or videos',
-    description: 'Compare two local media files, measure changes over time, and optionally write a comparison PNG or offline HTML report. All paths must be absolute and files stay on this computer. Example: {"a":"/home/me/before.webm","b":"/home/me/after.webm","mode":"diff","png":"/home/me/comparison.png"}. For video timing, offset is added to B, so offset:0.5 compares A at 2s with B at 2.5s. Returns peakTime, peakScore, suggestedOffset, confidence, changed, and artifact paths.',
+    description: 'Compare local media, optionally writing PNG or offline HTML. Default preview can miss changes. For verification use exact:true and inspect coverage.fullInputs and changed. A positive offset compares a later frame of B. All paths must be absolute. Example: {"a":"/home/me/before.webm","b":"/home/me/after.webm","exact":true}.',
     inputSchema
   }, async options => {
     try {

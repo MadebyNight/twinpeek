@@ -54,6 +54,19 @@ test('change gate returns code 1 after emitting the result', async t => {
   assert.equal(result.stderr, '');
 });
 
+test('quality flags are explicit and the exact gate refuses incomplete coverage', async t => {
+  const cli = await fixture(t);
+  const result = run(cli, 'A', 'B', '--exact', '--vmaf');
+  assert.equal(result.status, 0);
+  const { received } = JSON.parse(result.stdout);
+  assert.equal(received.exact, true);
+  assert.equal(received.vmaf, true);
+  assert.equal(run(cli, 'A', 'B', '--vmaf').status, 2);
+  const incomplete = run(cli, 'A', 'B', '--exact', '--fail-on-change');
+  assert.equal(incomplete.status, 2);
+  assert.match(JSON.parse(incomplete.stderr).error, /full inputs/);
+});
+
 test('invalid arguments return one JSON error on stderr and code 2', async t => {
   const cli = await fixture(t);
   for (const args of [[], ['A'], ['A', 'B', 'C'], ['A', 'B', '--mode', 'other'],
