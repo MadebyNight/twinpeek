@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 const read = path => readFile(path, 'utf8');
 const js = await build({
+  define: { __TWINPEEK_NOTICE__: JSON.stringify(await read('LICENSE')) },
   entryPoints: ['src/app.js'], bundle: true, write: false, minify: true,
   mainFields: ['module', 'main'], format: 'iife', target: ['chrome100', 'firefox110', 'safari16'], legalComments: 'none'
 });

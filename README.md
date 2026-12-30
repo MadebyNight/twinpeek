@@ -14,6 +14,18 @@
 
 Everything runs locally. No account, install, watermark, or API key.
 
+## Run it from an agent
+
+With Node.js 22+ and a local Chrome or Edge installation, try a pair of recordings from a terminal. The first run downloads the pinned package and its dependencies.
+
+```sh
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.1.0/twinpeek-1.1.0.tgz twinpeek before.webm after.webm --png change.png
+```
+
+The command prints JSON with the largest sampled change and saves the corresponding frame. For same-sized screenshots, add `--full-resolution --fail-on-change` to catch individual RGB changes in CI. Use new file names for outputs.
+
+The [agent guide](docs/agents.md) includes the **MCP** tool `twinpeek_compare`, Node.js and browser APIs. Copy [the TwinPeek skill folder](skills/twinpeek) into a compatible agent's skills directory to give it comparison instructions.
+
 ## What you can do
 
 | Task | How |
@@ -50,4 +62,8 @@ Open [localhost](http://127.0.0.1:4173/). `npm run build` writes the portable ap
 
 Found a pair that drifts out of sync? [Open an issue](https://github.com/MadebyNight/twinpeek/issues/new) with your browser, the two formats, offset and steps. Synthetic examples are welcome.
 
-[MIT](LICENSE) · Built with [gifenc](https://github.com/mattdesl/gifenc), [Inter](https://rsms.me/inter/) and [Lucide](https://lucide.dev/).
+## License
+
+From v1.1.0, TwinPeek is source-available under [MIT + No Capture 1.1](LICENSE) ([upstream terms](https://github.com/the-shop/mitnc/tree/v1.1)). Commercial use is permitted for non-excluded parties under those terms. This license restricts certain parties and falls outside the OSI Open Source Definition. [v1.0.0](https://github.com/MadebyNight/twinpeek/blob/v1.0.0/LICENSE) was published under MIT. Dependencies retain their respective licenses.
+
+Built with [gifenc](https://github.com/mattdesl/gifenc), [Inter](https://rsms.me/inter/) and [Lucide](https://lucide.dev/).

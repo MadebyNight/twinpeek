@@ -8,6 +8,9 @@ import { clampOffset, openSource, rangeFor, seekSource } from './media.js';
 import { dimensions, drawSource, render } from './render.js';
 import { makeGif, makeReport } from './export.js';
 import { analyze } from './analysis.js';
+import { compare } from './compare.js';
+
+window.TwinPeek = Object.freeze({ compare });
 
 const icons = { ArrowDownUp, Blend, ChartNoAxesColumn, ChevronDown, ChevronsLeftRight,
   Clapperboard, Columns2, Contrast, Download, FileCode2, Files, FolderOpen, ImageDown,

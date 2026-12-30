@@ -3,6 +3,8 @@
 TwinPeek is a browser-based tool for comparing two local images or videos.
 The production app is a single HTML file. Keep media processing on the user's device.
 
+Current source is distributed under [MITNC-1.1](LICENSE). Preserve upstream notices in redistributed bundles.
+
 ## Run it locally
 
 Use a recent Node.js version with npm.
@@ -23,6 +25,7 @@ npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
+npm run test:agent
 ```
 
 The browser test opens `dist/index.html` and an exported report offline.
@@ -35,6 +38,7 @@ If the Playwright Chromium binary is unavailable, the script tries local Chrome.
 - `src/media.js` loads files and seeks. `src/render.js` draws comparison modes.
 - `src/analysis.js` samples frames. `src/export.js` and `src/viewer.js` create and run exports.
 - `src/demo.js` and `src/glitch.js` draw the built-in examples.
+- `src/compare.js` exposes the browser API. `agent/engine.mjs` drives it for the CLI and MCP.
 - `scripts/build.mjs` bundles the app into `dist/index.html`.
 
 The demo drawings use a 1280 × 720 canvas. Media time is in seconds.

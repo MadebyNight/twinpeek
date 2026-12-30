@@ -1,0 +1,4 @@
+interface:
+  display_name: "TwinPeek"
+  short_description: "Compare local screenshots and recordings"
+  default_prompt: "Use $twinpeek to compare two local files and locate the largest visual change."

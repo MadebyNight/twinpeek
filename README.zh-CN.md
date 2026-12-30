@@ -14,6 +14,18 @@
 
 无需注册，文件在本机处理，导出无水印。
 
+## 让 Agent 直接用
+
+本机有 Node.js 22+ 和 Chrome 或 Edge 时，可以在终端执行下面的命令。首次运行会下载指定版本的程序和依赖。
+
+```sh
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.1.0/twinpeek-1.1.0.tgz twinpeek before.webm after.webm --png change.png
+```
+
+命令返回 JSON，并保存差异最大采样点的截图。检查两张同尺寸截图时可加 `--full-resolution --fail-on-change`，按原始尺寸比较 RGB，发现差异就让 CI 失败。输出文件名需要是新文件名。
+
+[Agent 接入指南](docs/agents.md) 包括 MCP 工具 `twinpeek_compare`、Node.js 和浏览器 API。也可以将 [TwinPeek Skill 文件夹](skills/twinpeek) 复制到兼容 Agent 的技能目录。
+
 ## 功能
 
 | 场景 | 操作 |
@@ -48,4 +60,8 @@ npm run dev
 
 遇到不同步的情况，可以在 [Issues](https://github.com/MadebyNight/twinpeek/issues/new) 提供浏览器版本、文件格式、偏移量和复现步骤。建议使用合成样例。
 
-采用 [MIT 许可证](LICENSE)。使用了 [gifenc](https://github.com/mattdesl/gifenc)、[Inter](https://rsms.me/inter/) 和 [Lucide](https://lucide.dev/)。
+## 许可
+
+从 v1.1.0 起，TwinPeek 采用 [MIT + No Capture 1.1](LICENSE)（[协议来源](https://github.com/the-shop/mitnc/tree/v1.1)）。未被排除的使用者可按条款商用。这份许可证限制特定主体，属于源码可用许可，不符合 OSI 开源定义。[v1.0.0](https://github.com/MadebyNight/twinpeek/blob/v1.0.0/LICENSE) 发布时采用 MIT。第三方依赖保留各自的许可证。
+
+使用了 [gifenc](https://github.com/mattdesl/gifenc)、[Inter](https://rsms.me/inter/) 和 [Lucide](https://lucide.dev/)。
