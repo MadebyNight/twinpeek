@@ -1,16 +1,18 @@
 # TwinPeek
 
-> Compare local screenshots and videos, locate the largest sampled difference, and export evidence. The browser UI, command line and local MCP server share the same rendering and scoring code.
+> Compare local screenshots and videos, locate the first changed frame, and export evidence. The browser UI, command line and local MCP server share the same rendering and scoring code.
 
 ## Use directly
 
 Run on a machine with Node.js 22+ and Chrome, Edge or a matching Playwright Chromium installation. The first invocation fetches the release package and dependencies. Supply two real local file paths, baseline first.
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.1.0/twinpeek-1.1.0.tgz twinpeek before.webm after.webm --png change.png
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --png change.png
 ```
 
-Read JSON from stdout. Look at peakTime (seconds on A), peakScore (normalized mean absolute RGB difference), changed (peakScore > threshold) and artifacts. Video is sampled at 60 to 100 times. Use --full-resolution for same-sized stills. Positive offset means B is sampled later. A suggestedOffset is an absolute value, not a delta. Errors are JSON on stderr with exit code 2. With --fail-on-change a detected change exits 1.
+Use --exact or exact=true for verification. Read coverage.complete and coverage.fullInputs before evaluating changed (peakScore > threshold). Check firstChangedFrame, changedFrames, peakTime (seconds on A), peakBounds, quality.psnrDb, quality.ssim and artifacts. Exact requires the same dimensions and matching constant frame rates for SDR videos. Default preview samples 60–100 times at 80 × 45 and can miss changes. Never treat preview as proof of a match. For VMAF add --vmaf with local ffprobe and FFmpeg libvmaf, A as reference.
+
+A positive offset compares a later B frame. suggestedOffset is an absolute value. Exact mode checks every frame of the overlap. When either file extends beyond that overlap, --exact --fail-on-change exits 2. Failed requests emit JSON on stderr with exit code 2. A detected change with --fail-on-change exits 1.
 
 Choose new filenames in existing directories. The optional HTML report contains both complete original files and names. Share only if that is intended.
 

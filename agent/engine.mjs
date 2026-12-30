@@ -5,9 +5,11 @@ import { chromium } from 'playwright';
 
 const app = new URL('../dist/index.html', import.meta.url);
 
-async function launch() {
+async function launch(preferSystem) {
   const failures = [];
-  for (const channel of [undefined, 'chrome', 'msedge']) {
+  // Stock Chromium may lack licensed MP4 codecs available in installed browsers.
+  const channels = preferSystem ? ['chrome', 'msedge', undefined] : [undefined, 'chrome', 'msedge'];
+  for (const channel of channels) {
     try {
       return await chromium.launch({ channel, headless: true, timeout: 15000 });
     } catch (error) {
@@ -33,8 +35,9 @@ async function checkOutput(target) {
  * Run the packaged app in an isolated, offline browser context.
  * File inputs and browser downloads avoid serializing media through JSON-RPC.
  */
-export async function comparePaths({ a, b, png, report, ...options }) {
+export async function comparePaths({ a, b, png, report, vmaf = false, ...options }) {
   if (!a || !b) throw new TypeError('Two local file paths are required');
+  if (vmaf && options.exact !== true) throw new TypeError('VMAF requires exact video comparison');
   const inputs = [path.resolve(a), path.resolve(b)];
   const sizes = await Promise.all(inputs.map(async file => {
     const info = await stat(file);
@@ -53,7 +56,7 @@ export async function comparePaths({ a, b, png, report, ...options }) {
   await Promise.all(Object.values(artifacts).map(checkOutput));
   try { await access(fileURLToPath(app)); }
   catch { throw new Error('Missing dist/index.html. Run npm run build in the TwinPeek checkout.'); }
-  const browser = await launch();
+  const browser = await launch(inputs.some(file => /\.(mp4|mov|m4v)$/i.test(file)));
   try {
     const page = await browser.newPage({
       offline: true, acceptDownloads: true, reducedMotion: 'reduce', serviceWorkers: 'block'
@@ -78,6 +81,12 @@ export async function comparePaths({ a, b, png, report, ...options }) {
       }
     }, { ...options, png: !!png, report: !!report });
     if (result.error) throw new Error(result.error);
+    if (vmaf) {
+      if (!result.sources.every(s => s.kind === 'video')) throw new TypeError('VMAF requires two videos');
+      const { startFrameA, startFrameB, framesCompared } = result.coverage;
+      const { measureVmaf } = await import('./vmaf.mjs');
+      result.quality.vmaf = await measureVmaf(...inputs, { startFrameA, startFrameB, frames: framesCompared });
+    }
     for (const [key, target] of Object.entries(artifacts)) {
       const [download] = await Promise.all([
         page.waitForEvent('download'),

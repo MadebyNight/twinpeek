@@ -66,6 +66,9 @@ try {
   const result = JSON.parse(changed.stdout.trim());
   assert.equal(result.schemaVersion, 1);
   assert.equal(result.changed, true);
+  assert.equal(result.coverage.strategy, 'exact');
+  assert.equal(result.coverage.fullInputs, true);
+  assert.equal(result.peakChangedPixels, 160 * 90);
   assert.ok(result.peakScore > 0, 'Changed pair must have a positive difference score.');
   assert.equal(result.artifacts.png, png);
   assert.equal(result.artifacts.report, report);
@@ -83,6 +86,7 @@ try {
   assert.equal(identical.status, 0, `Identical pair exit: ${identical.stderr}`);
   const sameResult = JSON.parse(identical.stdout.trim());
   assert.equal(sameResult.changed, false);
+  assert.equal(sameResult.coverage.complete, false);
 
   client = new Client({ name: 'twinpeek-agent-test', version: '1.0.0' });
   await client.connect(new StdioClientTransport({
@@ -92,10 +96,13 @@ try {
   const compareTool = tools.tools.find(tool => tool.name === 'twinpeek_compare');
   assert.ok(compareTool, 'MCP tools/list must expose twinpeek_compare.');
   assert.ok(compareTool.inputSchema?.properties?.a && compareTool.inputSchema?.properties?.b);
-  const mcp = await client.callTool({ name: 'twinpeek_compare', arguments: { a, b } });
+  assert.ok(compareTool.inputSchema.properties.exact && compareTool.inputSchema.properties.vmaf);
+  const mcp = await client.callTool({ name: 'twinpeek_compare', arguments: { a, b, exact: true } });
   assert.ok(!mcp.isError, 'A valid pair must not be an MCP tool error.');
   assert.equal(mcp.structuredContent?.schemaVersion, 1);
   assert.equal(mcp.structuredContent?.changed, true);
+  assert.deepEqual(mcp.structuredContent.quality, result.quality);
+  assert.deepEqual(mcp.structuredContent.coverage, result.coverage);
   assert.deepEqual(JSON.parse(mcp.content[0].text), mcp.structuredContent);
   const failed = await client.callTool({
     name: 'twinpeek_compare', arguments: { a: path.join(temp, 'missing.png'), b }

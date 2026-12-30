@@ -1,4 +1,5 @@
 import { analyze } from './analysis.js';
+import { compareExact } from './exact.js';
 import { makeReport } from './export.js';
 import { openSource, rangeFor, seekSource } from './media.js';
 import { dimensions, drawSource, render } from './render.js';
@@ -86,6 +87,9 @@ export async function compare(files, options = {}) {
   const threshold = unitInterval(options.threshold ?? 0, 'threshold');
   const offset = optionalTime(options.offset ?? 0, 'offset');
   const requestedTime = options.at === undefined ? undefined : optionalTime(options.at, 'at');
+  if (options.vmaf) throw new Error('VMAF requires the local Node, CLI or MCP interface');
+  if (options.exact !== undefined && typeof options.exact !== 'boolean') throw new TypeError('exact must be a boolean');
+  options.signal?.throwIfAborted();
   const sources = [];
 
   try {
@@ -97,6 +101,22 @@ export async function compare(files, options = {}) {
     if (options.fullResolution && (!sources.every(s => s.kind === 'image') ||
         sources[0].width !== sources[1].width || sources[0].height !== sources[1].height)) {
       throw new RangeError('Full resolution requires two still images of the same dimensions');
+    }
+    if (options.exact || options.fullResolution) {
+      const { result, image } = await compareExact(sources, {
+        offset, threshold, at: requestedTime, mode, split, blend, png: options.png,
+        signal: options.signal, onProgress: options.onProgress,
+      });
+      const output = { result: { schemaVersion: 1, sources: sources.map(sourceDetails),
+        ...result, mode, threshold, changed: result.peakScore > threshold } };
+      if (image) output.png = await toPng(image);
+      if (options.report) output.report = await makeReport({
+        files, offset: result.offset,
+        time: result.frameTime + (result.coverage.fps ? 0.5 / result.coverage.fps : 0),
+        mode, split, blend,
+        labels: sources.map(source => source.name), durations: sources.map(source => source.duration),
+      });
+      return output;
     }
     const range = rangeFor(sources, offset);
     const start = range.start;
@@ -118,19 +138,13 @@ export async function compare(files, options = {}) {
     if (sources.every(source => source.kind === 'image')) {
       const images = sources.map((source, index) => frame(source, scanCanvases[index], 0));
       peakScore = meanDifference(images[0], images[1]);
-      if (options.fullResolution && sources[0].width === sources[1].width &&
-          sources[0].height === sources[1].height) {
-        const precise = sources.map(source => canvas(source.width, source.height));
-        peakScore = meanDifference(
-          frame(sources[0], precise[0], 0),
-          frame(sources[1], precise[1], 0),
-        );
-      }
       samples = 1;
       peakTime = 0;
     } else {
       const analysis = await analyze({
         duration: end - start,
+        signal: options.signal,
+        progress: options.onProgress,
         sample: async elapsed => {
           const t = start + elapsed;
           await Promise.all(sources.map((source, index) =>
@@ -164,12 +178,12 @@ export async function compare(files, options = {}) {
       mode,
       threshold,
       changed: peakScore > threshold,
+      coverage: { strategy: 'preview', width: SAMPLE_WIDTH, height: SAMPLE_HEIGHT,
+        complete: false, fullInputs: false, sampleCount: samples },
     };
     const output = { result };
     if (options.png) {
-      const size = options.fullResolution
-        ? {width:sources[0].width * (mode === "side" ? 2 : 1), height:sources[0].height}
-        : dimensions(sources, mode);
+      const size = dimensions(sources, mode);
       const target = canvas(size.width, size.height);
       render(target, sources, { mode, time: frameTime, offset, split, blend });
       output.png = await toPng(target);

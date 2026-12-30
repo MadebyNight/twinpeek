@@ -52,6 +52,7 @@
         <canvas id="view" width="1280" height="720" aria-label="Comparison"></canvas>
         <span class="tag first">A</span><span class="tag second">B</span>
         <div id="divider" tabindex="0" role="slider" aria-label="Reveal A" aria-valuemin="0" aria-valuemax="100"><span><i data-i="ChevronsLeftRight"></i></span></div>
+        <div id="diffbounds" hidden><span data-zh="差异区域">Changed area</span></div>
         <div id="mixbox" hidden><span>A</span><input type="range" id="mix" aria-label="Blend" min="0" max="100" value="50"><span>B</span></div>
       </div>
       <div id="drop" hidden><i data-i="Files"></i><span data-zh="松开以对比文件">Drop to compare</span></div>
@@ -78,16 +79,39 @@
       <div class="row"><h2 data-zh="B 时间偏移">B offset</h2><div class="grow"></div><button class="quiet" id="reset" aria-label="Reset offset"><i data-i="RotateCcw"></i></button></div>
       <div class="offset">
         <button id="earlier" aria-label="Earlier"><i data-i="Minus"></i></button>
-        <input id="offset" aria-label="B offset in seconds" type="number" value="0" step="0.001">
+        <input id="offset" aria-label="B offset in seconds" type="number" value="0" step="any">
         <button id="later" aria-label="Later"><i data-i="Plus"></i></button>
       </div>
       <p id="offsetinfo"></p>
     </section>
     <section id="analysis">
-      <div class="row"><h2 data-zh="差异时间线">Difference map</h2><div class="grow"></div><i data-i="ChartNoAxesColumn"></i></div>
-      <div id="summary" hidden><canvas id="chart" width="640" height="110" role="slider" tabindex="0" aria-label="Difference map" aria-valuemin="0" aria-valuemax="100"></canvas><button class="quiet" id="peak"></button><button id="align" hidden></button></div>
-      <p id="hint" data-zh="扫描时间线，找到画面差异最大的时刻。">Find the moment your two clips differ most.</p>
-      <button id="scan"><i data-i="ScanLine"></i><span data-zh="扫描差异">Scan differences</span></button>
+      <div id="quick">
+        <div class="row"><h2 data-zh="快速预览">Quick preview</h2><div class="grow"></div><i data-i="ChartNoAxesColumn"></i></div>
+        <p class="method-note" data-zh="抽样 60–100 帧，以 80 × 45 分辨率扫描。">Samples 60–100 frames at 80 × 45 resolution.</p>
+        <div id="summary" hidden><canvas id="chart" width="640" height="110" role="slider" tabindex="0" aria-label="Difference map" aria-valuemin="0" aria-valuemax="100"></canvas><button class="quiet" id="peak"></button><button id="align" hidden></button></div>
+        <p id="hint" data-zh="扫描时间线，找到画面差异最大的时刻。">Find the moment your two clips differ most.</p>
+        <button id="scan"><i data-i="ScanLine"></i><span data-zh="快速扫描">Quick scan</span></button>
+      </div>
+      <div id="precision">
+        <div class="row"><h2 data-zh="精确比较">Exact comparison</h2><div class="grow"></div><span class="precision-badge">PIXEL / FRAME</span></div>
+        <p id="precision-note"></p>
+        <button id="exact"><i data-i="ScanLine"></i><span data-zh="比较每一帧">Compare every frame</span></button>
+        <div id="precision-feedback" aria-live="polite">
+          <progress id="precision-progress" max="1" hidden></progress>
+          <p id="precision-status" hidden></p>
+          <p id="precision-error" hidden role="alert"></p>
+        </div>
+        <div id="precision-result" hidden>
+          <div class="precision-verdict" id="precision-verdict"></div>
+          <div class="precision-grid" id="precision-metrics"></div>
+          <p id="precision-detail"></p>
+          <div class="precision-actions">
+            <button id="precision-first" hidden></button>
+            <button id="precision-peak"></button>
+            <button id="precision-align" hidden></button>
+          </div>
+        </div>
+      </div>
     </section>
   </aside>
 </main>
