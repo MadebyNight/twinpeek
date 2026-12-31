@@ -1,0 +1,47 @@
+# A four-frame checkout error in a Playwright recording
+
+Two recordings of the same clean page differed on all 96 overlapping frames. When a checkout error appeared in a third recording, the largest difference was still at frame zero. What would it take to find the error?
+
+[Download the seven recordings, script and report](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip). Extract the ZIP and open `peak.png`. On the right, the error covers the product details at frame 29 of the aligned clips. Frame numbers start at zero.
+
+![Aligned frame 29. The left side shows the product and price. The right side shows CHECKOUT ERROR.](../assets/playwright-checkout.png)
+
+For a moving comparison, open `comparison.html` and scrub around the initial position. The report needs VP9 playback. On one Windows machine, headless Chrome and Edge showed blank video with accelerated decoding. Both played the report with software decoding. The PNG and JSON work without a video player.
+
+## What the recording captured
+
+A [brief loading flash in Synapse](https://github.com/aellington89/synapse/issues/89) prompted a request to step through a recording. [HykuUp's deployment test](https://github.com/notch8/hykuup_knapsack/issues/718) asks how to separate a genuine visual regression from rendering noise. These are examples of the questions behind this experiment. The recordings below use a synthetic product page.
+
+Each Playwright `recordVideo` run produced a 640 × 360 VP9 file at 25 fps. A frame spans 40 ms. The page displayed an error for about 170 ms in three runs. Four frames captured it each time. A flash that falls between captured frames can be missing from the file altogether.
+
+## Reproduce the comparison
+
+Use Node.js 22+, Chrome or Edge, and FFmpeg with the `libvpx-vp9` encoder. In the extracted folder, run the following commands.
+
+```sh
+npm install --no-save --no-package-lock https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz
+node verify.mjs node_modules/twinpeek/bin/twinpeek.mjs
+```
+
+The script writes a new `measurement-*` folder. Check `evidence.json`, `peak.png` and `comparison.html` there. Keep the original files for comparison.
+
+1. **Keep a clean pair.** Run A contained 96 frames. B and C each contained 97. At zero tolerance, both A versus C (clean) and A versus B (fault) differed on all 96 overlapping frames. The scan completed, but `coverage.fullInputs` was false because one frame lay outside the overlap.
+2. **Align a visible event.** The script scales each frame to 64 × 36 for a color check at pixel (32, 11). Gold first appears on the lamp at frame 6 in A, frame 1 in D and frame 0 in the other clips. FFmpeg takes 60 frames from each starting point at the original resolution and encodes them losslessly. This landmark is specific to the sample page.
+3. **Set a threshold before testing.** TwinPeek measures the mean absolute RGB difference per frame, divided by 255. The script doubles the highest score from aligned A versus C. That gave about `0.00527638` on our run. The script recomputes it on your machine.
+4. **Check five more runs.** With A as the reference, compare each 60-frame clip in exact mode. Independently, FFmpeg checks the original recordings for the alert color at pixel (17, 25) of the scaled frames. This second check supplies the expected frames and plays no part in choosing the threshold.
+
+| Candidate | Alert frames in original video | First change on original timeline | Frames above threshold |
+| --- | --- | --- | --- |
+| B-glitch | 28–31 | 28 | 4 |
+| D-clean | None | None | 0 |
+| E-early | 15–18 | 15 | 4 |
+| F-late | 45–48 | 45 | 4 |
+| G-clean | None | None | 0 |
+
+For each candidate the script checks coverage and compares the first changed frame, number of changes and location of the peak against the alert check. A mismatch sets a nonzero exit code. To map a change back to the original candidate, add its entry in `starts` to `firstChangedFrame` if that field is non-null.
+
+## Use the result in CI
+
+Require `coverage.complete`, `coverage.fullInputs` and `coverage.framesCompared === 60` for these clips. The verdict covers only the selected 2.4 seconds. For another page, choose a new landmark and validate the threshold with a known failure and separate clean runs. A small change can be diluted by averaging over a whole frame. Inspect the saved image before deciding what caused a difference.
+
+For a paired example without timing variation, [run the one-frame browser test](https://madebynight.github.io/twinpeek/one-frame/). For programmatic use, see the [CLI and MCP guide](agents.md).
