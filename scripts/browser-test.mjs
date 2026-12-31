@@ -125,6 +125,7 @@ try {
   await page.locator('#view').waitFor({ state: 'visible' });
 
   // The built file opens offline with a live two-source illustrated demo.
+  assert.ok(await page.locator('#examples').isHidden(), 'The single-file editor has no sibling pages');
   const canvas = page.locator('#view');
   await page.waitForFunction(() => {
     const c = document.querySelector('#view');
@@ -171,6 +172,7 @@ try {
     return t >= 3.2 && t < 3.6;
   });
   assert.ok(await page.locator('#summary').isVisible(), 'Found 400 ms glitch');
+  assert.ok(await page.locator('#peak').isVisible(), 'A sampled difference should have a peak');
 
   // User-provided image files load and produce a portable HTML comparison.
   await pairOfPngs(page);
@@ -217,8 +219,103 @@ try {
   await viewer.locator('#play').click();
   await viewer.waitForFunction(() => document.querySelector('video').currentTime > .4);
   await viewer.close();
+  // The ordinary editor must not send users to 0 s when all samples match.
+  await page.locator('#picker').setInputFiles(['A-original.webm', 'B-checkout.webm'].map(
+    name => path.join(root, 'assets', 'one-frame', name)));
+  await page.locator('#files').getByText('B-checkout.webm').waitFor();
+  await page.locator('#scan').click();
+  await page.locator('#summary').waitFor({ state: 'visible', timeout: 75000 });
+  assert.ok(await page.locator('#peak').isHidden(), 'No sampled difference, no peak to visit');
+  if (await page.locator('html').getAttribute('lang') !== 'en') await page.locator('#locale').click();
+  const note = page.locator('#quick-note');
+  assert.match(await note.innerText(), /No difference.*72 samples.*Compare every frame/);
+  await page.locator('#locale').click();
+  assert.match(await note.innerText(), /72.*未发现差异.*比较每一帧/);
+  await page.locator('#exact').click();
+  await page.locator('#precision-result').waitFor({ state: 'visible', timeout: 60000 });
+  assert.match(await page.locator('#precision-detail').innerText(), /#101\b/);
+  assert.ok(await page.locator('#precision-peak').isVisible());
+  assert.ok(await page.locator('#peak').isHidden());
+  assert.match(await note.innerText(), /72.*未发现差异.*逐帧比较.*#101/);
+  await page.locator('#precision-peak').click();
+  await page.locator('#diffbounds').waitFor({state:'visible'});
+  assert.equal(Math.floor(Number(await page.locator('#seek').inputValue()) * 30), 101);
+  await page.locator('#later').click();
+  assert.ok(await page.locator('#summary').isHidden());
+  assert.doesNotMatch(await note.innerText(), /72/);
+  await page.locator('#locale').click();
+  // Two identical inputs have no exact peak either.
+  await page.locator('#picker').setInputFiles(Array(2).fill(path.join(root, 'assets', 'one-frame.png')));
+  await page.locator('#quick').waitFor({state:'hidden'});
+  await page.locator('#exact').click();
+  await page.locator('#precision-result').waitFor({state:'visible'});
+  assert.match(await page.locator('#precision-verdict').innerText(), /No difference found/);
+  assert.doesNotMatch(await page.locator('#precision-detail').innerText(), /Peak/);
+  assert.ok(await page.locator('#precision-peak').isHidden());
+  // The public demo contains the same VP9 files as the one-frame sample ZIP.
+  const demo = await context.newPage();
+  demo.on('pageerror', error => errors.push(error.message));
+  await demo.goto(pathToFileURL(path.join(root, 'dist', 'one-frame', 'index.html')).href);
+  await demo.waitForFunction(() => !document.querySelector('#verify').disabled);
+  if (await demo.locator('html').getAttribute('lang') === 'zh-CN') await demo.locator('#language').click();
+  assert.equal(await demo.locator('.open').evaluate(a => a.href), pathToFileURL(builtPage).href);
+  // Check decoded pixels, not just the counter. The center of the button is
+  // dark teal in both clips, except where B's orange alert covers it.
+  async function checkButton(frame, covered) {
+    await demo.waitForFunction(i => [...document.querySelectorAll('video')].every(v =>
+      v.readyState >= 2 && !v.seeking && Math.floor(v.currentTime * 30) === i), frame);
+    const [a, b] = await demo.evaluate(() => {
+      const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+      return [...document.querySelectorAll('video')].map(video => {
+        ctx.drawImage(video, 480, 481, 10, 10, 0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[0];
+      });
+    });
+    assert.ok(a < 90 && (covered ? b > 180 : b < 90), 'Unexpected button at #' + frame + ' (' + [a,b] + ')');
+  }
+  await demo.locator('#prev').click();
+  assert.equal(await demo.locator('#counter').textContent(), '#100');
+  await checkButton(100, false);
+  await demo.locator('#verify').click();
+  await demo.locator('#outcome[data-state="found"]').waitFor({timeout:60000});
+  assert.match(await demo.locator('#outcome').textContent(), /72 samples.*missed.*#101.*3\.367/);
+  await checkButton(101, true);
+  await demo.locator('#language').click();
+  assert.match(await demo.locator('#outcome').textContent(), /72.*未发现差异.*#101.*3\.367/);
+  await demo.locator('#next').click();
+  assert.equal(await demo.locator('#counter').textContent(), '#102');
+  await checkButton(102, false);
+  await demo.locator('#peak').click();
+  assert.equal(await demo.locator('#counter').textContent(), '#101');
+  await demo.setViewportSize({width:390,height:844});
+  assert.equal(await demo.evaluate(() => document.documentElement.scrollWidth), 390);
+  await demo.close();
+  // Serve the two built documents under the Pages subpath without network access.
+  const entry = await context.newPage();
+  entry.on('pageerror', error => errors.push(error.message));
+  const home = 'https://example.test/twinpeek/';
+  await entry.route(home, route => route.fulfill({path:builtPage}));
+  await entry.route(home + 'one-frame/', route => route.fulfill({path:path.join(root, 'dist', 'one-frame', 'index.html')}));
+  await entry.goto(home);
+  for (const [width, height] of [[1366, 768], [320, 640], [390, 844]]) {
+    await entry.setViewportSize({width, height});
+    assert.equal(await entry.evaluate(() => document.documentElement.scrollWidth), width);
+    const box = await entry.locator('#one-frame').boundingBox();
+    assert.ok(box && box.y + box.height <= height, 'Demo link should be visible before scrolling');
+  }
+  await entry.locator('#locale').click();
+  const language = await entry.locator('html').getAttribute('lang');
+  await entry.locator('#one-frame').click();
+  await entry.waitForURL(home + 'one-frame/');
+  await entry.waitForFunction(() => !document.querySelector('#verify').disabled);
+  assert.equal(await entry.locator('html').getAttribute('lang'), language);
+  await entry.locator('.open').click();
+  await entry.waitForURL(home);
+  await pairOfPngs(entry);
+  assert.ok(await entry.locator('#examples').isHidden(), 'Real inputs replace demo shortcuts');
+  await entry.close();
   assertNoErrors(errors, externalRequests);
-  console.log('Browser test passed: demo, modes, drag, PNG, offline report, videos, offset, scan.');
+  console.log('Browser test passed: modes, drag, PNG, offline report, videos, offset, scan, one-frame test and Pages navigation.');
 } finally {
   await browser?.close();
   const relative = path.relative(cacheRoot, tempDir);

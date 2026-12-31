@@ -31,6 +31,11 @@ header{height:78px;gap:10px;border-bottom:1px solid #292b2e}
 small{display:block;color:var(--dim);font-size:11.5px;font-weight:440;line-height:1.5}
 main{display:grid;grid-template-columns:minmax(0,1fr) clamp(268px,22vw,325px);gap:clamp(18px,2.15vw,36px);padding:24px 0 20px}
 .editor{min-width:0;display:flex;flex-direction:column}
+#examples{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 8px;border-top:1px solid var(--line);margin-top:14px;padding-top:5px}
+#examples a{color:var(--dim);background:transparent;border:0;padding:0;font-size:12.5px}
+#examples #one-frame{color:var(--mint)}
+#examples a:hover{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:550px){#examples{margin-top:8px;padding-top:1px}#examples a{font-size:11.5px;gap:5px}}
 .tools{margin-bottom:16px;gap:5px}
 #modes{padding:3px;gap:3px;background:#1a1c1f;border-radius:9px;border:1px solid #292c30}
 #modes button{border-radius:6px;font-size:12.5px;min-height:31px;padding:0 11px;gap:7px}
@@ -167,5 +172,6 @@ progress{width:100%;margin:17px 0 10px}
   #report small{max-width:225px}
 }
 @media(max-width:395px){header .quiet,#open,#export{padding:0 6px}.brand{font-size:17px}#modes button{font-size:10px;padding:0 5px}#files{grid-template-columns:1fr}#scan svg{display:none}#transport #loop{display:none}}
+@media(max-width:345px){header{gap:2px}.brand{gap:4px;font-size:16px}}
 #stage.expanded{position:fixed;inset:0;width:100%;height:100%;max-height:none;z-index:15;border-radius:0}
 @media(max-width:600px){footer{gap:6px}footer .quiet{font-size:11px;gap:5px}#keys span{display:none}}

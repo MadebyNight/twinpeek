@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101113">
-<meta name="description" content="Drop in two videos or images. Compare them in sync, jump to the biggest change, and save a GIF or a self-contained HTML report. No uploads.">
-<title>TwinPeek — Compare videos & images locally</title>
+<meta name="description" content="Compare two videos frame by frame or inspect screenshots in your browser. Find the first changed frame, check image quality and export an offline report. No uploads.">
+<title>Compare two videos frame by frame in your browser | TwinPeek</title>
 <link rel="canonical" href="https://madebynight.github.io/twinpeek/">
-<meta property="og:title" content="TwinPeek — Compare two videos or images">
+<meta property="og:title" content="TwinPeek — Compare videos frame by frame or inspect screenshots">
 <meta property="og:description" content="Find the frame that changed. Send a draggable comparison in one HTML file.">
 <meta property="og:image" content="https://raw.githubusercontent.com/MadebyNight/twinpeek/main/assets/preview.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -68,6 +68,10 @@
         <select id="fps" aria-label="Step rate"><option>24 fps</option><option>25 fps</option><option selected>30 fps</option><option>50 fps</option><option>60 fps</option></select>
       </div>
     </section>
+    <nav id="examples" hidden>
+      <a id="one-frame" href="./one-frame/"><i data-i="ScanLine"></i><span data-zh="试试在 240 帧中找出异常的一帧 →">Find one bad frame in 240 →</span></a>
+      <a href="https://github.com/MadebyNight/twinpeek/blob/main/docs/agents.md" target="_blank" rel="noopener">CLI &amp; MCP ↗</a>
+    </nav>
   </section>
   <aside>
     <section class="sources">
@@ -87,7 +91,7 @@
     <section id="analysis">
       <div id="quick">
         <div class="row"><h2 data-zh="快速预览">Quick preview</h2><div class="grow"></div><i data-i="ChartNoAxesColumn"></i></div>
-        <p class="method-note" data-zh="抽样 60–100 帧，以 80 × 45 分辨率扫描。">Samples 60–100 frames at 80 × 45 resolution.</p>
+        <p id="quick-note" class="method-note" role="status"></p>
         <div id="summary" hidden><canvas id="chart" width="640" height="110" role="slider" tabindex="0" aria-label="Difference map" aria-valuemin="0" aria-valuemax="100"></canvas><button class="quiet" id="peak"></button><button id="align" hidden></button></div>
         <p id="hint" data-zh="扫描时间线，找到画面差异最大的时刻。">Find the moment your two clips differ most.</p>
         <button id="scan"><i data-i="ScanLine"></i><span data-zh="快速扫描">Quick scan</span></button>
