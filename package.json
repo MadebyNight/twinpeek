@@ -1,6 +1,6 @@
 {
   "name": "twinpeek",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Compare two videos or images, find the biggest change, and share a playable comparison.",
   "type": "module",
   "private": true,

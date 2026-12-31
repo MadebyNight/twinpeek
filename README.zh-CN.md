@@ -10,7 +10,7 @@
 
 1. 打开[浏览器实测页](https://madebynight.github.io/twinpeek/one-frame/)。素材是两段合成的 960 × 540 WebM，每段 8 秒、30 fps。
 2. 点「在本机检查全部 240 帧」。唯一的异常出现在帧号 **101**（从 0 开始），即 **3.367 秒**。前后各走一帧，按钮就回来了。
-3. 也可以将[样例包](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-one-frame.zip)解压后，把两个视频拖入[完整编辑器](https://madebynight.github.io/twinpeek/)。「快速扫描」抽查的 72 个时间点会漏掉这个异常。选「比较每一帧」，再点「定位峰值差异」就能看到变化范围。
+3. 也可以将[样例包](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-one-frame.zip)解压后，把两个视频拖入[完整编辑器](https://madebynight.github.io/twinpeek/)。「快速扫描」抽查的 72 个时间点会漏掉这个异常。选「比较每一帧」，再点「定位峰值差异」就能看到变化范围。
 
 无需注册，文件在本机处理，导出无水印。
 
@@ -18,7 +18,7 @@
 
 录屏从页面加载的不同阶段开始，重叠的 96 帧全都不同。我们录了 7 次合成商品页，用脚本按金色灯罩首次出现的画面对齐，再用两段正常录屏校准阈值。在各自的 60 帧窗口里，TwinPeek 从三段异常录屏中各找出 4 帧，另外两段正常录屏都没有超出阈值。
 
-[下载 7 段录屏和验证脚本](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip)，解压后先看 `peak.png`，或按包内中文说明重跑。浏览器支持 VP9 播放时还可以拖动 `comparison.html` 里的时间轴。对齐脚本只适用于这个页面。
+[下载 7 段录屏和验证脚本](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip)，解压后先看 `peak.png`，或按包内中文说明重跑。浏览器支持 VP9 播放时可以拖动 `comparison.html` 里的时间轴，解码失败时会显示第 29 帧的两张静帧。对齐脚本只适用于这个页面。
 
 ## 让 Agent 直接用
 
@@ -27,15 +27,15 @@
 本机有 Node.js 22+ 和 Chrome 或 Edge 时，可以在终端执行下面的命令。首次运行会下载指定版本的程序和依赖。
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --png change.png
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --png change.png
 ```
 
 命令返回包含首个差异帧、峰值、PSNR、SSIM 和覆盖范围的 JSON，并保存原始分辨率的差异 PNG。去掉 `--exact` 可先做快速预览。检查两张同尺寸截图时可加 `--full-resolution --fail-on-change`，按原始尺寸比较 RGB，发现差异就让 CI 失败。输出路径须指向已有目录中的新文件。
 
-运行 `npx skills add MadebyNight/twinpeek --skill twinpeek`，可将 [TwinPeek Skill](skills/twinpeek) 加入兼容的 Agent。[Agent 接入指南](docs/agents.md) 包括 MCP 工具 `twinpeek_compare`、Node.js 和浏览器 API。CI 可用固定的 v1.2.0 包在本机检查，无需上传素材。
+运行 `npx skills add MadebyNight/twinpeek --skill twinpeek`，可将 [TwinPeek Skill](skills/twinpeek) 加入兼容的 Agent。[Agent 接入指南](docs/agents.md) 包括 MCP 工具 `twinpeek_compare`、Node.js 和浏览器 API。CI 可用固定的 v1.2.1 包在本机检查，无需上传素材。
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --fail-on-change
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --fail-on-change
 ```
 
 **两次 Playwright 录屏怎么比？** 先按同一画面事件对齐，裁到相同帧数，再用上面的 CI 命令。即使页面没改，录屏起点、动画时序和压缩噪声也可能不同。先比两次正常运行。若要用 `--threshold` 忽略噪声，还要用已知故障验证。阈值作用于整帧的平均 RGB 差异，设高了会漏掉局部变化。
@@ -49,7 +49,9 @@ npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1
 | 检查细节 | 支持滑动、并排、透明度叠加和 RGB 绝对差。精确比较后点「定位峰值差异」，差异视图会标出变化区域。 |
 | 分享对比结果 | 导出当前画面 PNG、从播放位置起最长 6 秒的循环 GIF，或包含两个本地文件的交互式 HTML。 |
 
-**HTML 报告包含两份完整原文件和文件名**，包括原有音频和元数据。两份输入合计上限为 100 MiB，编码后文件体积约增大三分之一。若只需分享可见画面，可以导出 PNG 或 GIF。报告会保留时间、偏移量与对比模式，缩放和平移只用于编辑器内查看。
+**HTML 报告包含两份完整原文件和文件名**，其中可能有音频、元数据或个人信息。新导出的视频报告还会保存导出位置的两路静帧。若另一台浏览器无法解码视频，报告会显示这两张静帧，并停用播放和时间轴拖动。对比模式仍可用于查看静帧。静帧缺失或无法读取时，报告会明确提示无法显示对比。静帧只展示一个时刻，不能证明已经检查了全部帧。
+
+两份输入合计上限为 100 MiB，原文件经 Base64 编码后约增大三分之一，静帧还会增加体积。若只需分享可见画面，可以导出 PNG 或 GIF。报告会保留时间、偏移量与对比模式，缩放和平移只用于编辑器内查看。
 
 ## 先预览，再核查
 

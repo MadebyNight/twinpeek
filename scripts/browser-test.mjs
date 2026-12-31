@@ -3,7 +3,7 @@
 // network is needed, including when the exported HTML is reopened.
 import assert from 'node:assert/strict';
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -37,6 +37,23 @@ async function exportDownload(page, selector) {
     page.locator(selector).click(),
   ]);
   return download;
+}
+
+async function openDamagedReport(context, originalHtml, name, mutate, errors) {
+  const match = originalHtml.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/);
+  assert.ok(match, 'Offline report contains its own media state');
+  const data = JSON.parse(match[1]);
+  assert.ok(data.items.every(item => item.snapshot?.startsWith('data:image/png;base64,')),
+    'Both video snapshots are embedded as PNGs');
+  mutate(data);
+  const altered = originalHtml.replace(match[0],
+    `<script id="data" type="application/json">${JSON.stringify(data)}</script>`);
+  const file = path.join(tempDir, name);
+  await writeFile(file, altered);
+  const viewer = await context.newPage();
+  viewer.on('pageerror', error => errors.push(error.message));
+  await viewer.goto(pathToFileURL(file).href);
+  return viewer;
 }
 
 async function pairOfPngs(page) {
@@ -180,6 +197,7 @@ try {
   const reportPath = path.join(tempDir, 'comparison.html');
   await pipeline(await report.createReadStream(), createWriteStream(reportPath));
   const html = await readFile(reportPath, 'utf8');
+  assert.ok(!html.includes('"snapshot":'), 'Stills already embed the original image');
   assert.match(html, /data:image\/png;base64,/);
   assert.match(html, /before\.png/);
   assert.match(html, /after\.png/);
@@ -213,12 +231,67 @@ try {
   await viewer.goto(pathToFileURL(moviePath).href);
   await viewer.waitForFunction(() => {
     const [a,b] = document.querySelectorAll('video');
-    return a?.readyState >= 2 && b?.readyState >= 2 &&
+    return document.getElementById('stage').dataset.state === 'ready' &&
+      a?.readyState >= 2 && b?.readyState >= 2 &&
       Math.abs(b.currentTime - a.currentTime - .15) < .04;
   }, undefined, { timeout: 8000 });
+  assert.equal(await viewer.locator('#stage').getAttribute('data-state'), 'ready');
+  assert.ok(await viewer.locator('#status').isHidden(), 'Healthy videos need no fallback notice');
   await viewer.locator('#play').click();
   await viewer.waitForFunction(() => document.querySelector('video').currentTime > .4);
+  // Some decoders display the initial frame and only fail during playback.
+  const exported = await viewer.evaluate(() => {
+    const { items } = JSON.parse(document.querySelector('#data').textContent);
+    const video = document.querySelector('#b video');
+    video.src = 'data:video/webm;base64,AQID';
+    video.load();
+    return items.map(item => item.snapshotTime);
+  });
+  assert.ok(Math.abs(exported[1] - exported[0] - .15) < .001);
+  await viewer.locator('#stage[data-state="snapshot"]').waitFor();
+  assert.equal(await viewer.locator('#clock').textContent(), exported[0].toFixed(3) + ' s');
+  assert.ok(await viewer.locator('#play').isDisabled());
+  assert.equal(await viewer.locator('video').count(), 0);
   await viewer.close();
+
+  // A video can decode in the editor yet fail on another machine when this
+  // self-contained report is reopened. Both sides must stop at the same saved
+  // moment and show the exported stills instead of implying a live comparison.
+  const movieHtml = await readFile(moviePath, 'utf8');
+  for (const broken of [[1], [0], [0, 1]]) {
+    const failed = await openDamagedReport(context, movieHtml,
+      `broken-${broken.join('-')}.html`, data => {
+        for (const i of broken) data.items[i].url = 'data:video/webm;base64,AQID';
+      }, errors);
+    await failed.waitForFunction(() => document.querySelector('#stage').dataset.state === 'snapshot');
+    assert.ok(await failed.locator('#status').isVisible(), 'Decoder error must be explained');
+    assert.ok(await failed.locator('#play').isDisabled());
+    assert.ok(await failed.locator('#seek').isDisabled());
+    assert.deepEqual(await failed.locator('#stage .layer img').evaluateAll(images => images.map(img =>
+      img.complete && img.naturalWidth > 0 && img.naturalHeight > 0)), [true, true],
+    'Both saved frames must be drawable when one decoder fails');
+    const clockBefore = await failed.locator('#clock').textContent();
+    await failed.locator('#mode').selectOption('side');
+    assert.ok(await failed.locator('#a img').isVisible());
+    assert.ok(await failed.locator('#b img').isVisible());
+    await failed.keyboard.press('ArrowRight');
+    assert.equal(await failed.locator('#clock').textContent(), clockBefore,
+      'A static frame must not advance the playback clock');
+    await failed.close();
+  }
+  for (const damage of ['missing', 'invalid']) {
+    const failed = await openDamagedReport(context, movieHtml,
+      `missing-frame-${damage}.html`, data => {
+        data.items[0].url = 'data:video/webm;base64,AQID';
+        if (damage === 'missing') delete data.items[0].snapshot;
+        else data.items[0].snapshot = 'data:image/png;base64,AQID';
+      }, errors);
+    await failed.waitForFunction(() => document.querySelector('#stage').dataset.state === 'unavailable');
+    assert.ok(await failed.locator('#status').isVisible(), 'Missing still must be explained');
+    assert.ok(await failed.locator('#play').isDisabled());
+    assert.ok(await failed.locator('#seek').isDisabled());
+    await failed.close();
+  }
   // The ordinary editor must not send users to 0 s when all samples match.
   await page.locator('#picker').setInputFiles(['A-original.webm', 'B-checkout.webm'].map(
     name => path.join(root, 'assets', 'one-frame', name)));

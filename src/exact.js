@@ -99,7 +99,7 @@ function signature(frame, small) {
   return values;
 }
 
-export async function compareExact(sources, { offset, threshold, at, mode, split, blend, png, signal, onProgress }) {
+export async function compareExact(sources, { offset, threshold, at, mode, split, blend, png, report, signal, onProgress }) {
   signal?.throwIfAborted();
   const { width, height, kind } = sources[0];
   if (sources[1].kind !== kind || width !== sources[1].width || height !== sources[1].height) {
@@ -135,6 +135,7 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
     const selectedFrame = at !== undefined && video
       ? Math.min(startFrameA + framesCompared - 1, Math.floor(at * fps + 1e-8)) : 0;
     const image = png ? context(mode === 'side' ? 2 * width : width, height).canvas : null;
+    let snapshots;
     const small = video ? context(20, 15) : null;
     const left = [], right = [];
     let error = 0, ssim = 0, changedFrames = 0, firstChangedFrame = null;
@@ -152,14 +153,18 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
         changedFrames++;
         firstChangedFrame ??= index;
       }
-      if (!peak || m.score > peak.score) {
+      const isPeak = !peak || m.score > peak.score;
+      if (isPeak) {
         peak = m;
         peakFrame = index;
       }
       // Capture directly from the measured frames. HTMLMediaElement seeking
       // can select a neighbouring frame at a presentation-time boundary.
-      if (image && index === (at === undefined ? peakFrame : selectedFrame)) {
-        render(image, frames.map(ctx => ({ width, height, kind: 'image', element: ctx.canvas })),
+      if ((at === undefined && isPeak) || (at !== undefined && index === selectedFrame)) {
+        // Each decoder yield owns its pixel buffer. Retain just the selected
+        // pair and encode it once, even if the peak moves during the scan.
+        if (report && video) snapshots = [a.value, b.value];
+        if (image) render(image, frames.map(ctx => ({ width, height, kind: 'image', element: ctx.canvas })),
           { mode, split, blend });
       }
       if (video && i < 480) {
@@ -183,7 +188,7 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
     const frameIndex = at === undefined ? peakFrame : selectedFrame;
     onProgress?.(1);
     signal?.throwIfAborted();
-    return { image, result: {
+    return { image, snapshots, result: {
       start, end, offset: applied, samples: framesCompared, peakTime, peakScore: peak.score,
       frameIndex, frameTime: video ? frameIndex / fps : 0, peakFrame,
       peakBounds: peak.bounds, peakChangedPixels: peak.changedPixels,

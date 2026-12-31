@@ -26,7 +26,7 @@ const inputSchema = {
 
 /** Start the local, stdio-only TwinPeek MCP server. */
 export async function serve() {
-  const server = new McpServer({ name: 'twinpeek', version: '1.2.0' });
+  const server = new McpServer({ name: 'twinpeek', version: '1.2.1' });
   server.registerTool('twinpeek_compare', {
     title: 'Compare two local images or videos',
     description: 'Compare local media, optionally writing PNG or offline HTML. Default preview can miss changes. For verification use exact:true and inspect coverage.fullInputs and changed. A positive offset compares a later frame of B. All paths must be absolute. Example: {"a":"/home/me/before.webm","b":"/home/me/after.webm","exact":true}.',

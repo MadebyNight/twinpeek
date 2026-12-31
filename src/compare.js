@@ -103,19 +103,22 @@ export async function compare(files, options = {}) {
       throw new RangeError('Full resolution requires two still images of the same dimensions');
     }
     if (options.exact || options.fullResolution) {
-      const { result, image } = await compareExact(sources, {
-        offset, threshold, at: requestedTime, mode, split, blend, png: options.png,
+      const { result, image, snapshots } = await compareExact(sources, {
+        offset, threshold, at: requestedTime, mode, split, blend, png: options.png, report: options.report,
         signal: options.signal, onProgress: options.onProgress,
       });
       const output = { result: { schemaVersion: 1, sources: sources.map(sourceDetails),
         ...result, mode, threshold, changed: result.peakScore > threshold } };
       if (image) output.png = await toPng(image);
-      if (options.report) output.report = await makeReport({
-        files, offset: result.offset,
-        time: result.frameTime + (result.coverage.fps ? 0.5 / result.coverage.fps : 0),
-        mode, split, blend,
-        labels: sources.map(source => source.name), durations: sources.map(source => source.duration),
-      });
+      if (options.report) {
+        const reportTime = result.frameTime + (result.coverage.fps ? 0.5 / result.coverage.fps : 0);
+        output.report = await makeReport({
+          files, offset: result.offset, time: reportTime,
+          mode, split, blend,
+          labels: sources.map(source => source.name), durations: sources.map(source => source.duration),
+          snapshots, snapshotTime: result.frameTime,
+        });
+      }
       return output;
     }
     const range = rangeFor(sources, offset);
@@ -198,6 +201,7 @@ export async function compare(files, options = {}) {
         blend,
         labels: sources.map(source => source.name),
         durations: sources.map(source => source.duration),
+        snapshots: sources.map(source => source.element),
       });
     }
     return output;

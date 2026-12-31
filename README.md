@@ -10,7 +10,7 @@
 
 1. Open the [browser test](https://madebynight.github.io/twinpeek/one-frame/). It uses two synthetic 960 × 540 WebM clips, each eight seconds at 30 fps.
 2. Press **Check all 240 frames**. The exact comparison finds the only change at frame **#101**, **3.367 s** in. Step one frame in either direction to see the button return.
-3. To use the full editor, unzip the [sample clips](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-one-frame.zip) and drop both files into [TwinPeek](https://madebynight.github.io/twinpeek/). **Quick scan** misses this glitch in 72 samples. Choose **Compare every frame** and then **Locate peak difference** to see its bounds.
+3. To use the full editor, unzip the [sample clips](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-one-frame.zip) and drop both files into [TwinPeek](https://madebynight.github.io/twinpeek/). **Quick scan** misses this glitch in 72 samples. Choose **Compare every frame** and then **Locate peak difference** to see its bounds.
 
 Everything runs locally. No account, install, watermark, or API key.
 
@@ -18,7 +18,7 @@ Everything runs locally. No account, install, watermark, or API key.
 
 The recordings started at different points in the page load. All 96 overlapping frames differed. A script aligned seven recordings of a synthetic checkout page on the first appearance of a gold lamp and used two clean runs to set a threshold. In 60-frame windows, TwinPeek flagged four frames in each of three runs with an error and none in two other clean runs.
 
-[Download the seven recordings and open `peak.png`](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip) or [reproduce the test](docs/playwright.md). The script handles alignment specifically for this page.
+[Download the seven recordings and open `peak.png`](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip) or [reproduce the test](docs/playwright.md). The script handles alignment specifically for this page.
 
 ## Run it from an agent
 
@@ -27,15 +27,15 @@ The recordings started at different points in the page load. All 96 overlapping 
 With Node.js 22+ and a local Chrome or Edge installation, try a pair of recordings from a terminal. The first run downloads the pinned package and its dependencies.
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --png change.png
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --png change.png
 ```
 
 The command prints JSON with the first changed frame, peak difference, PSNR, SSIM and coverage, then saves a native-resolution difference PNG. Leave off `--exact` for a quicker preview. For same-sized screenshots, `--full-resolution --fail-on-change` catches individual RGB changes in CI. Output paths must be new files in existing directories.
 
-Give a compatible agent the [TwinPeek skill](skills/twinpeek) with `npx skills add MadebyNight/twinpeek --skill twinpeek`. The [agent guide](docs/agents.md) covers the **MCP** tool `twinpeek_compare`, Node.js and browser APIs. For a local CI check without uploading media, use the pinned v1.2.0 package with `--exact --fail-on-change`.
+Give a compatible agent the [TwinPeek skill](skills/twinpeek) with `npx skills add MadebyNight/twinpeek --skill twinpeek`. The [agent guide](docs/agents.md) covers the **MCP** tool `twinpeek_compare`, Node.js and browser APIs. For a local CI check without uploading media, use the pinned v1.2.1 package with `--exact --fail-on-change`.
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --fail-on-change
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --fail-on-change
 ```
 
 **Comparing separate Playwright runs?** Start both clips at the same visible event and trim them to the same frame count before using this CI check. Startup frames, animation timing and compression can differ even on two clean runs. Inspect a clean pair first. If you allow noise, validate `--threshold` on a known failure too. It applies to the mean RGB difference across each frame, so it can hide small changes.
@@ -49,7 +49,9 @@ npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1
 | Inspect tiny changes | Switch between wipe, side by side, opacity blend and absolute RGB difference. After an exact comparison, select **Locate peak difference** to show its changed area on the difference view. |
 | Share a bug or a fix | Save a still PNG, a looping GIF from the playhead (up to 6 seconds), or an interactive offline HTML comparison of two local files. |
 
-**The HTML report embeds both full original files and their names**, including any audio and metadata in them. The combined input limit for a report is 100 MiB. Base64 adds about a third to its size. Send a PNG or GIF when only the visible result should be shared. Reports reopen with the time, offset and comparison mode. Zoom and pan belong to the editor.
+**The HTML report embeds both full original files and their names**, which may contain audio, metadata or personal information. Newly exported video reports also embed one still from each video at the export position. If another browser cannot decode a video, the report shows the saved pair of stills and disables playback and timeline seeking. The comparison modes remain available for the stills. If a still is missing or unreadable, the report says the comparison cannot be shown. The saved stills show one moment and do not prove that every frame was checked.
+
+The combined input limit for a report is 100 MiB. Base64 adds about a third to the originals' size, plus the stills. Send a PNG or GIF when only the visible result should be shared. Reports reopen with the time, offset and comparison mode. Zoom and pan belong to the editor.
 
 ## Preview, then verify
 

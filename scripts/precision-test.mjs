@@ -82,7 +82,22 @@ async function compare(page, a, b, options = {}, inspectPng = false) {
         center: [...ctx.getImageData(Math.floor(bitmap.width / 2), Math.floor(bitmap.height / 2), 1, 1).data] };
       bitmap.close();
     }
-    return { result: output.result, png };
+    let savedFrames;
+    if (options.report) {
+      const html = new DOMParser().parseFromString(await output.report.text(), 'text/html');
+      const { items } = JSON.parse(html.getElementById('data').textContent);
+      savedFrames = await Promise.all(items.map(async ({ snapshot, snapshotTime }) => {
+        const frame = new Image();
+        frame.src = snapshot;
+        await frame.decode();
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.drawImage(frame, 0, 0);
+        return { time: snapshotTime, width: frame.naturalWidth, height: frame.naturalHeight,
+          red: ctx.getImageData(0, 0, 1, 1).data[0] };
+      }));
+      if (!options.png && output.png) throw new Error('A report alone should not create a separate PNG');
+    }
+    return { result: output.result, png, savedFrames };
     function assertPng(blob) { if (!(blob instanceof Blob) || !blob.size) throw new Error('Expected a nonempty PNG Blob'); }
   }, { options, inspectPng });
 }
@@ -167,7 +182,7 @@ try {
   assert.ok(Math.abs(long.firstChangedTime - 165 / 30) < 1 / 30);
   output.push(['one-minute 12-frame flash', long]);
 
-  const single = await compare(page, black4, flash4, { exact: true, png: true, mode: 'diff' }, true);
+  const single = await compare(page, black4, flash4, { exact: true, report: true, png: true, mode: 'diff' }, true);
   exactCoverage(single.result, { width: 320, height: 180, frames: 120 });
   assert.equal(single.result.firstChangedFrame, 37);
   assert.equal(single.result.peakFrame, 37);
@@ -178,9 +193,12 @@ try {
   assert.equal(single.png.width, 320);
   assert.equal(single.png.height, 180);
   assert.ok(single.png.center[0] > 200, 'Native diff PNG should show the white flash');
+  assert.ok(single.savedFrames.every(f => f.time === 37 / 30 && f.width === 320 && f.height === 180));
+  assert.ok(single.savedFrames[0].red < 5 && single.savedFrames[1].red > 250,
+    'Saved pair must contain the flash, not a neighbouring black frame or the composite');
   output.push(['frame-37 flash and native diff PNG', single]);
   const other = await compare(page, black4, flash4,
-    { exact: true, at: 0.05, png: true, threshold: 1 }, true);
+    { exact: true, at: 0.05, png: true, report: true, threshold: 1 }, true);
   assert.equal(other.result.frameIndex, 1);
   assert.equal(other.result.frameTime, 1 / 30);
   assert.equal(other.result.peakFrame, 37);
@@ -188,6 +206,13 @@ try {
   assert.equal(other.result.changed, false);
   assert.equal(other.result.quality.perfect, false);
   assert.equal(other.png.center[0], 0);
+  assert.ok(other.savedFrames.every(f => f.time === 1 / 30 && f.red < 5));
+  const offsetReport = await compare(page, black4, flash4,
+    { exact: true, offset: 1 / 30, report: true });
+  assert.equal(offsetReport.result.frameIndex, 36);
+  assert.ok(offsetReport.savedFrames[0].red < 5 && offsetReport.savedFrames[1].red > 250);
+  assert.ok(offsetReport.savedFrames.every((f, i) => Math.abs(f.time - (36 + i) / 30) < 1e-8));
+  output.push(['saved report frames match peak, selected time and B offset', offsetReport.savedFrames]);
   output.push(['requested frame independent from threshold and peak', other]);
 
   const stripes = (await compare(page, stripesA, stripesB, { exact: true })).result;
@@ -242,6 +267,19 @@ try {
     { encoding: 'utf8', timeout: 90000 });
   assert.equal(run.status, 1, run.stderr);
   const fromCli = JSON.parse(run.stdout);
+  const cliReport = path.join(temp, 'precision-report.html');
+  const reportRun = spawnSync(process.execPath,
+    [cli, black4, flash4, '--exact', '--report', cliReport],
+    { encoding: 'utf8', timeout: 90000 });
+  assert.equal(reportRun.status, 0, reportRun.stderr);
+  const reportHtml = await readFile(cliReport, 'utf8');
+  const reportMatch = reportHtml.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/);
+  assert.ok(reportMatch, 'CLI report embeds TwinPeek state');
+  const reportData = JSON.parse(reportMatch[1]);
+  assert.ok(reportData.items.every(item => item.snapshot?.startsWith('data:image/png;base64,')),
+    'CLI video report embeds both saved frames');
+  assert.deepEqual(reportData.items.map(item => item.snapshotTime), [37 / 30, 37 / 30]);
+  output.push(['CLI report embeds selected video frames', reportData.items.map(item => item.snapshotTime)]);
   const client = new Client({ name: 'twinpeek-precision', version: '1.0.0' });
   try {
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, 'mcp'], stderr: 'pipe' }));
