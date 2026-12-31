@@ -2,11 +2,11 @@
 
 Two recordings of the same clean page differed on all 96 overlapping frames. When a checkout error appeared in a third recording, the largest difference was still at frame zero. What would it take to find the error?
 
-[Download the seven recordings, script and report](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip). Extract the ZIP and open `peak.png`. On the right, the error covers the product details at frame 29 of the aligned clips. Frame numbers start at zero.
+[Download the seven recordings, script and report](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip). Extract the ZIP and open `peak.png`. On the right, the error covers the product details at frame 29 of the aligned clips. Frame numbers start at zero.
 
 ![Aligned frame 29. The left side shows the product and price. The right side shows CHECKOUT ERROR.](../assets/playwright-checkout.png)
 
-For a moving comparison, open `comparison.html` and scrub around the initial position. The report needs VP9 playback. On one Windows machine, headless Chrome and Edge showed blank video with accelerated decoding. Both played the report with software decoding. The PNG and JSON work without a video player.
+Open `comparison.html` to scrub through the aligned clips in a browser that supports VP9. We saw accelerated playback fail in headless Chrome and Edge on one Windows machine. With the v1.2.1 report, a decoder error brings both sides back to the saved images at frame 29 (1.160 s). You can still switch views to inspect the error. Use the JSON to check which frames were measured.
 
 ## What the recording captured
 
@@ -19,7 +19,7 @@ Each Playwright `recordVideo` run produced a 640 × 360 VP9 file at 25 fps. A fr
 Use Node.js 22+, Chrome or Edge, and FFmpeg with the `libvpx-vp9` encoder. In the extracted folder, run the following commands.
 
 ```sh
-npm install --no-save --no-package-lock https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz
+npm install --no-save --no-package-lock https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz
 node verify.mjs node_modules/twinpeek/bin/twinpeek.mjs
 ```
 

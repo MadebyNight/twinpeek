@@ -7,7 +7,7 @@
 Run on a machine with Node.js 22+ and Chrome, Edge or a matching Playwright Chromium installation. The first invocation fetches the release package and dependencies. Supply two real local file paths, baseline first.
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --png change.png
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --png change.png
 ```
 
 Use --exact or exact=true for verification. Read coverage.complete and coverage.fullInputs before evaluating changed (peakScore > threshold). Check firstChangedFrame, changedFrames, peakTime (seconds on A), peakBounds, quality.psnrDb, quality.ssim and artifacts. Exact requires the same dimensions and matching constant frame rates for SDR videos. Default preview samples 60–100 times at 80 × 45 and can miss changes. Never treat preview as proof of a match. For VMAF add --vmaf with local ffprobe and FFmpeg libvmaf, A as reference.
@@ -21,7 +21,7 @@ Choose new filenames in existing directories. The optional HTML report contains 
 ## Agent interfaces
 
 - [One-frame test](https://madebynight.github.io/twinpeek/one-frame/) compares two included WebM recordings. Inspect frame 101 of 240. Install the agent skill with `npx skills add MadebyNight/twinpeek --skill twinpeek`.
-- [Playwright QA sample](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip) includes seven independent recordings, an offline comparison and verify.mjs. The script aligns a page-specific landmark and checks five 60-frame windows after calibration.
+- [Playwright QA sample](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip) includes seven independent recordings, an offline comparison and verify.mjs. The script aligns a page-specific landmark and checks five 60-frame windows after calibration.
 - [Agent Skill](https://madebynight.github.io/twinpeek/SKILL.md) for visual regression workflows.
 - [MCP configuration](https://madebynight.github.io/twinpeek/mcp.json) for clients using mcpServers. The local stdio tool twinpeek_compare takes absolute a and b paths and returns structuredContent.
 - [Agent reference](https://madebynight.github.io/twinpeek/agents.md) with CLI, MCP, Node.js and browser examples.

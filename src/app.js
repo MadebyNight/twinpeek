@@ -676,7 +676,9 @@ $('gif').onclick = async () => {
 $('report').onclick = async () => {
   pause();
   await task(text('Packaging originals','正在打包原始文件'),async () => {
-    const report = await makeReport({...state, durations:sources.map(s => s.duration), files:sources.map(s => s.file), labels:sources.map(s => s.name)});
+    await seekPair(state.time);
+    const report = await makeReport({...state, durations:sources.map(s => s.duration),
+      files:sources.map(s => s.file), labels:sources.map(s => s.name), snapshots:sources.map(s => s.element)});
     download(report,'comparison.html');
   },false);
 };

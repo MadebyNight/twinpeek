@@ -1,13 +1,13 @@
 # Use TwinPeek from an agent
 
-TwinPeek compares two local images or videos. Use **exact** to check every visible RGB pixel of every overlapping frame. The default preview is a faster search for likely changes. Both return JSON and can save a PNG or a playable HTML report. Files stay on the machine running TwinPeek.
+TwinPeek compares two local images or videos. Use **exact** to check every visible RGB pixel of every overlapping frame. The default preview is a faster search for likely changes. Both return JSON and can save a PNG or an offline HTML report. Files stay on the machine running TwinPeek.
 
 ## Setup
 
 Use Node.js 22 or newer. The pinned release runs with an installed Chrome or Edge and needs no checkout.
 
 ```sh
-npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --png change.png
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --png change.png
 ```
 
 For a persistent local installation, run the following in a checkout.
@@ -51,7 +51,7 @@ node bin/twinpeek.mjs reference.mp4 encoded.mp4 --exact --vmaf
 
 The default comparison mode is `diff`. Without `--at`, TwinPeek renders the frame at the largest measured change. `--at SECONDS` selects the exported frame on A's timeline. It does not change the scan or its peak. `--offset SECONDS` shifts B relative to A, so a positive offset compares A at 2 seconds with a later B frame. `--mode` accepts `diff`, `side`, `wipe`, and `blend`. Use `--split 0..1` for the wipe position and `--blend 0..1` for B's opacity. `--threshold 0..1` sets the minimum difference for `changed`. Its default is `0`, so any measured difference counts as a change.
 
-CLI output is one JSON object on stdout. `--png PATH` and `--report PATH` are optional. Each output path must name a **new** file in an existing parent directory. TwinPeek will not overwrite an existing file. The HTML report embeds both complete original files, including any audio, metadata, and identifying information they contain. Check them before sharing the report.
+CLI output is one JSON object on stdout. `--png PATH` and `--report PATH` are optional. Each output path must name a **new** file in an existing parent directory. TwinPeek will not overwrite an existing file. The HTML report embeds both complete original files, including any audio, metadata, and identifying information they contain. Newly generated video reports also embed a still from each input at the selected export position. If a browser cannot decode a video, the report displays the saved stills and disables playback and timeline seeking. If either still is missing or unreadable, it displays an error. A still does not establish frame coverage. Use the JSON `coverage` fields to check what was measured, and inspect the originals before sharing the report.
 
 An example CI check uses the exit status:
 
