@@ -1,16 +1,16 @@
 # TwinPeek
 
-**Find the 400 ms glitch in two almost identical screen recordings.** Compare videos or images in your browser, then send someone a single HTML file they can scrub and drag offline.
+**Compare two videos frame by frame in your browser.** TwinPeek finds the first changed frame and highlights the largest difference. Try it on two eight-second recordings where an error hides “Add to bag” for just one frame.
 
-[**Open TwinPeek**](https://madebynight.github.io/twinpeek/) · [**Try the 400 ms demo**](https://madebynight.github.io/twinpeek/#glitch) · [Download the offline app](https://github.com/MadebyNight/twinpeek/releases/latest/download/TwinPeek.html) · [简体中文](README.zh-CN.md)
+[**Try the one-frame test in your browser**](https://madebynight.github.io/twinpeek/one-frame/) · [Open TwinPeek](https://madebynight.github.io/twinpeek/) · [Try the separate 400 ms demo](https://madebynight.github.io/twinpeek/#glitch) · [Download the offline app](https://github.com/MadebyNight/twinpeek/releases/latest/download/TwinPeek.html) · [简体中文](README.zh-CN.md)
 
-[![TwinPeek recording showing a draggable sunset-to-moonlight wipe and a short checkout error isolated on a difference timeline](assets/tour.gif)](https://madebynight.github.io/twinpeek/#glitch)
+[![One changed frame at the Add to bag button, located by TwinPeek's exact comparison](assets/one-frame.png)](https://madebynight.github.io/twinpeek/one-frame/)
 
-## Try it in 20 seconds
+## Try the one-frame test
 
-1. Open [Find a glitch](https://madebynight.github.io/twinpeek/#glitch). Both eight-second checkout demos look the same until a coral error covers the purchase button in B for 0.4 seconds.
-2. The scan lands on the spike. Drag the divider across the phone, then press **4** to isolate the changed pixels. Press **1** to go back.
-3. Drop in your own pair or paste a screenshot. Use **Quick scan** to find a likely moment. For a complete check of matching files, use **Compare every frame**. Choose **Export** to keep the result.
+1. Open the [browser test](https://madebynight.github.io/twinpeek/one-frame/). It uses two synthetic 960 × 540 WebM clips, each eight seconds at 30 fps.
+2. Press **Check all 240 frames**. The exact comparison finds the only change at frame **#101**, **3.367 s** in. Step one frame in either direction to see the button return.
+3. To use the full editor, unzip the [sample clips](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-one-frame.zip) and drop both files into [TwinPeek](https://madebynight.github.io/twinpeek/). **Quick scan** misses this glitch in 72 samples. Choose **Compare every frame** and then **Locate peak difference** to see its bounds.
 
 Everything runs locally. No account, install, watermark, or API key.
 
@@ -26,7 +26,13 @@ npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1
 
 The command prints JSON with the first changed frame, peak difference, PSNR, SSIM and coverage, then saves a native-resolution difference PNG. Leave off `--exact` for a quicker preview. For same-sized screenshots, `--full-resolution --fail-on-change` catches individual RGB changes in CI. Output paths must be new files in existing directories.
 
-The [agent guide](docs/agents.md) includes the **MCP** tool `twinpeek_compare`, Node.js and browser APIs. Copy [the TwinPeek skill folder](skills/twinpeek) into a compatible agent's skills directory to give it comparison instructions.
+Give a compatible agent the [TwinPeek skill](skills/twinpeek) with `npx skills add MadebyNight/twinpeek --skill twinpeek`. The [agent guide](docs/agents.md) covers the **MCP** tool `twinpeek_compare`, Node.js and browser APIs. For a local CI check without uploading media, use the pinned v1.2.0 package with `--exact --fail-on-change`.
+
+```sh
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --fail-on-change
+```
+
+**Comparing separate Playwright runs?** Start both clips at the same visible event and trim them to the same frame count before using this CI check. Startup frames, animation timing and compression can differ even on two clean runs. Inspect a clean pair first. If you allow noise, validate `--threshold` on a known failure too. It applies to the mean RGB difference across each frame, so it can hide small changes.
 
 ## What you can do
 

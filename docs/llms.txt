@@ -14,10 +14,13 @@ Use --exact or exact=true for verification. Read coverage.complete and coverage.
 
 A positive offset compares a later B frame. suggestedOffset is an absolute value. Exact mode checks every frame of the overlap. When either file extends beyond that overlap, --exact --fail-on-change exits 2. Failed requests emit JSON on stderr with exit code 2. A detected change with --fail-on-change exits 1.
 
+For independent screen recordings, check that both runs start at the same visible event. Calibrate any caller-approved threshold against clean runs and a known fault. A global mean RGB threshold can mask small local changes. If comparing trimmed clips, report the original frame ranges and limit the verdict to those ranges.
+
 Choose new filenames in existing directories. The optional HTML report contains both complete original files and names. Share only if that is intended.
 
 ## Agent interfaces
 
+- [One-frame test](https://madebynight.github.io/twinpeek/one-frame/) compares two included WebM recordings. Inspect frame 101 of 240. Install the agent skill with `npx skills add MadebyNight/twinpeek --skill twinpeek`.
 - [Agent Skill](https://madebynight.github.io/twinpeek/SKILL.md) for visual regression workflows.
 - [MCP configuration](https://madebynight.github.io/twinpeek/mcp.json) for clients using mcpServers. The local stdio tool twinpeek_compare takes absolute a and b paths and returns structuredContent.
 - [Agent reference](https://madebynight.github.io/twinpeek/agents.md) with CLI, MCP, Node.js and browser examples.

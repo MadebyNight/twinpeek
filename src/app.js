@@ -202,7 +202,40 @@ function updateTime() {
   if (analysis) chart();
   renderBounds();
 }
+function renderQuickScan(exactReady) {
+  const note = $('quick-note');
+  $('hint').hidden = !!analysis;
+  $('summary').hidden = !analysis;
+  if (!analysis) {
+    note.textContent = text('Samples 60–100 points at 80 × 45 resolution.', '以 80 × 45 分辨率抽查 60–100 个时间点。');
+    return;
+  }
+  const count = analysis.scores.length;
+  // A flat zero scan also has a maximum at index 0, but no change to visit.
+  const hits = analysis.scores.filter(score => score > 0).length;
+  $('peak').hidden = hits === 0;
+  $('align').hidden = !analysis.shift;
+  if (hits) {
+    note.textContent = text(`${hits} of ${count} samples differed at 80 × 45.`,
+      `以 80 × 45 分辨率抽查 ${count} 个时间点，${hits} 个有差异。`);
+    $('peak').textContent = text('Go to peak · ', '跳至峰值 · ') + clock(range.start + analysis.peak) + ' ↗';
+  } else {
+    let detail = text('Sampling can miss brief changes.', '抽样可能漏掉短暂变化。');
+    if (precisionResult?.firstChangedFrame != null) {
+      const frame = '#' + precisionResult.firstChangedFrame;
+      detail = text(`Exact comparison found the first change at frame ${frame}.`,
+        `逐帧比较在 ${frame} 发现了首个差异。`);
+    } else if (exactReady && !precisionResult && !precisionError) {
+      detail = text('Choose “Compare every frame” to check for brief changes.', '要检查短暂变化，请选「比较每一帧」。');
+    }
+    note.textContent = text(`No difference in ${count} samples at 80 × 45. `,
+      `以 80 × 45 分辨率抽查 ${count} 个时间点，未发现差异。`) + detail;
+  }
+  if (analysis.shift) $('align').textContent = text('Adjust B by ', '将 B 调整 ') + signed(analysis.shift);
+}
 function controls() {
+  // The standalone editor does not ship with the separate WebM sample page.
+  $('examples').hidden = location.protocol === 'file:' || !sources.every(source => source.kind === 'demo');
   range = rangeFor(sources, state.offset);
   state.time = bound(state.time, range.start, range.end);
   $('end').textContent = clock(range.end);
@@ -213,13 +246,6 @@ function controls() {
   $('offsetinfo').textContent = text('Seconds · ±1 step at ', '单位为秒，步长按 ') + $('fps').value;
   $('analysis').hidden = false;
   $('quick').hidden = !span();
-  $('hint').hidden = !!analysis;
-  $('summary').hidden = !analysis;
-  $('align').hidden = !analysis?.shift;
-  if (analysis) {
-    $('peak').textContent = text('Go to peak · ', '跳至峰值 · ') + clock(range.start + analysis.peak) + ' ↗';
-    if (analysis.shift) $('align').textContent = text('Adjust B by ', '将 B 调整 ') + signed(analysis.shift);
-  }
   const oversized = localPair() && sources[0].file.size + sources[1].file.size > 100 * 1024 * 1024;
   $('report').disabled = !localPair() || oversized;
   $('report').querySelector('small').textContent = !localPair() ? text('Open two files to enable', '请先打开两份本地文件')
@@ -228,6 +254,7 @@ function controls() {
   $('gif').querySelector('small').textContent = span() ? text('Up to 6 seconds from playhead','从当前位置开始，最长 6 秒') : text('Open a video to enable','请先打开视频');
   const exactReady = localPair() && sources[0].kind === sources[1].kind &&
     sources[0].width === sources[1].width && sources[0].height === sources[1].height;
+  renderQuickScan(exactReady);
   $('exact').disabled = !exactReady || !!busy;
   $('precision-note').textContent = !localPair()
     ? text('Open two local files to compare every pixel or frame.', '打开两份本地文件，即可逐像素或逐帧比较。')
@@ -305,8 +332,8 @@ function renderPrecision() {
   const first = result.firstChangedTime == null ? text('No changed frame', '没有差异帧')
     : text('First change', '首个差异') + ' ' + clock(result.firstChangedTime) +
       (result.firstChangedFrame == null ? '' : ' · #' + result.firstChangedFrame);
-  const peak = text('Peak', '峰值') + ' ' + clock(result.peakTime) +
-    (result.peakFrame == null ? '' : ' · #' + result.peakFrame);
+  const peak = result.changed ? text(' · Peak ', ' · 峰值 ') + clock(result.peakTime) +
+    (result.peakFrame == null ? '' : ' · #' + result.peakFrame) : '';
   const completion = coverage.complete === false
     ? text(' · Incomplete', ' · 未完成') : '';
   const overlap = coverage.fullInputs === false && Number.isInteger(coverage.framesCompared)
@@ -319,10 +346,11 @@ function renderPrecision() {
     ? text(' · changed region ', ' · 差异区域 ') +
       `x=${result.peakBounds.x}, y=${result.peakBounds.y} · ${result.peakBounds.width} × ${result.peakBounds.height}`
     : '';
-  $('precision-detail').textContent = first + ' · ' + peak + completion + overlap + bounds;
+  $('precision-detail').textContent = first + peak + completion + overlap + bounds;
   $('precision-first').hidden = result.firstChangedTime == null;
   $('precision-first').textContent = text('Go to first change · ', '定位首个差异 · ') +
     (result.firstChangedTime == null ? '' : clock(result.firstChangedTime));
+  $('precision-peak').hidden = !result.changed;
   $('precision-peak').textContent = text('Locate peak difference · ', '定位峰值差异 · ') + clock(result.peakTime);
   $('precision-align').hidden = result.suggestedOffset == null;
   $('precision-align').textContent = result.suggestedOffset == null ? ''

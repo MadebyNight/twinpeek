@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find a single changed frame in two videos | TwinPeek</title>
+<meta name="description" content="Watch two eight-second checkout recordings. Compare all 240 frames locally and find the one frame a quick scan missed. Try the browser video diff with no sign-up.">
+<link rel="canonical" href="https://madebynight.github.io/twinpeek/one-frame/">
+<meta property="og:title" content="One bad frame in 240. Can you spot it?">
+<meta property="og:description" content="Two recordings. One checkout error. Compare every frame in the browser with TwinPeek.">
+<meta property="og:image" content="https://madebynight.github.io/twinpeek/one-frame.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>/* STYLES */</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="../"><svg width="25" height="25" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M2 4Q2 2 4 2H17L10 30H4Q2 30 2 28ZM22 2H28Q30 2 30 4V28Q30 30 28 30H15Z"/></svg>TwinPeek</a>
+  <button id="language" aria-label="Switch language">中文</button>
+  <a class="github" href="https://github.com/MadebyNight/twinpeek">GitHub ↗</a>
+</header>
+<main>
+  <section class="story">
+    <div class="kicker" data-zh="逐帧对比实验">FRAME-BY-FRAME VIDEO DIFF</div>
+    <h1><span data-zh="240 帧里，">240 frames.</span> <em data-zh="只有一帧出错。">One glitch.</em></h1>
+    <p data-zh="错误提示挡住了「加入购物袋」按钮，只有 33 毫秒。用两段合成录屏，试试快速抽查和逐帧对比各能找到什么。">An error covers “Add to bag” for just 33 ms. Try a quick scan and a frame-by-frame comparison on the same two synthetic recordings.</p>
+    <button id="verify" class="action" disabled data-zh="在本机检查全部 240 帧">Check all 240 frames</button>
+    <p id="outcome" role="status" aria-live="polite" data-zh="正在加载两段合成视频…">Loading two synthetic recordings…</p>
+    <a class="open" href="../" data-zh="对比自己的文件 →">Compare your own files →</a>
+  </section>
+  <section class="viewer">
+    <div class="pair">
+      <figure><figcaption><b>A</b><span data-zh="正常结账">Original</span></figcaption><div><video muted playsinline preload="auto" aria-label="A"></video></div></figure>
+      <figure><figcaption><b>B</b><span data-zh="改动后">After change</span></figcaption><div><video muted playsinline preload="auto" aria-label="B"></video></div></figure>
+    </div>
+    <div class="controls">
+      <button id="play" disabled data-zh="播放">Play</button>
+      <button id="prev" disabled aria-label="Previous frame">‹</button>
+      <output id="counter">#101</output>
+      <button id="next" disabled aria-label="Next frame">›</button>
+      <button id="peak" disabled data-zh="跳到异常帧">Go to glitch</button>
+    </div>
+    <input type="range" min="0" max="239" step="1" value="101" id="seek" disabled aria-label="Frame number">
+    <div class="time"><span>0 s</span><span id="time">3.367 s</span><span>8 s</span></div>
+  </section>
+</main>
+<footer>
+  <div><strong data-zh="复现实验">Reproduce this test</strong>
+  <p data-zh="画面放大展示了结账区。实际检查两段视频的全部像素，分辨率 960 × 540，30 fps，帧号从 0 开始。">The view zooms in on checkout. The scan covers both full 960 × 540 recordings at 30 fps. Frame numbers start at zero.</p></div>
+  <div class="links">
+    <a href="https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-one-frame.zip" data-zh="下载测试视频">Sample clips</a>
+    <a href="https://github.com/MadebyNight/twinpeek/blob/main/docs/agents.md" data-zh="用 Agent 检查">CLI &amp; MCP</a>
+    <a href="https://github.com/MadebyNight/twinpeek/blob/main/src/exact.js" data-zh="查看实现">Source code</a>
+  </div>
+</footer>
+<script id="clips" type="application/json">CLIP_DATA</script>
+<script>/* SCRIPT */</script>
+<!-- NOTICES -->
+</body>
+</html>

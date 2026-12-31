@@ -1,16 +1,16 @@
 # TwinPeek
 
-**两段录屏只差了 0.4 秒，怎么找出来？** 把视频或图片拖进浏览器，在时间线上找到差异，再导出一个能离线播放、拖动对比的 HTML 文件。
+**在浏览器里逐帧对比两段视频。** TwinPeek 能找出最早发生变化的帧，标出差异最大的画面区域。用两段 8 秒录屏试试看，240 帧里，哪一帧有错误提示挡住了「加入购物袋」按钮？
 
-[**在线使用**](https://madebynight.github.io/twinpeek/) · [**试试 0.4 秒闪屏示例**](https://madebynight.github.io/twinpeek/#glitch) · [下载离线版](https://github.com/MadebyNight/twinpeek/releases/latest/download/TwinPeek.html) · [English](README.md)
+[**浏览器里实测单帧异常**](https://madebynight.github.io/twinpeek/one-frame/) · [在线使用](https://madebynight.github.io/twinpeek/) · [另一个 0.4 秒闪屏示例](https://madebynight.github.io/twinpeek/#glitch) · [下载离线版](https://github.com/MadebyNight/twinpeek/releases/latest/download/TwinPeek.html) · [English](README.md)
 
-[![TwinPeek 实际操作演示，拖动滑杆切换灯塔日落和夜景，再定位结账页一闪而过的异常](assets/tour.gif)](https://madebynight.github.io/twinpeek/#glitch)
+[![TwinPeek 精确比较定位到「加入购物袋」按钮被遮住的那一帧](assets/one-frame.png)](https://madebynight.github.io/twinpeek/one-frame/)
 
-## 用 20 秒试一次
+## 实测单帧异常
 
-1. 打开[闪屏示例](https://madebynight.github.io/twinpeek/#glitch)。两段 8 秒的动画里，只有 B 在 3.20 到 3.60 秒间弹出红色错误层，挡住购买按钮。
-2. 扫描完成后会停在差异峰值。拖动分界线查看两边，按 **4** 只看不同的像素，按 **1** 回到滑动对比。
-3. 拖入自己的两个文件，或粘贴截图。视频可先用「快速扫描」定位可能的差异。要完整核查同尺寸文件，再点「比较每一帧」。最后从右上角导出。
+1. 打开[浏览器实测页](https://madebynight.github.io/twinpeek/one-frame/)。素材是两段合成的 960 × 540 WebM，每段 8 秒、30 fps。
+2. 点「在本机检查全部 240 帧」。唯一的异常出现在帧号 **101**（从 0 开始），即 **3.367 秒**。前后各走一帧，按钮就回来了。
+3. 也可以将[样例包](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-one-frame.zip)解压后，把两个视频拖入[完整编辑器](https://madebynight.github.io/twinpeek/)。「快速扫描」抽查的 72 个时间点会漏掉这个异常。选「比较每一帧」，再点「定位峰值差异」就能看到变化范围。
 
 无需注册，文件在本机处理，导出无水印。
 
@@ -26,7 +26,13 @@ npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1
 
 命令返回包含首个差异帧、峰值、PSNR、SSIM 和覆盖范围的 JSON，并保存原始分辨率的差异 PNG。去掉 `--exact` 可先做快速预览。检查两张同尺寸截图时可加 `--full-resolution --fail-on-change`，按原始尺寸比较 RGB，发现差异就让 CI 失败。输出路径须指向已有目录中的新文件。
 
-[Agent 接入指南](docs/agents.md) 包括 MCP 工具 `twinpeek_compare`、Node.js 和浏览器 API。也可以将 [TwinPeek Skill 文件夹](skills/twinpeek) 复制到兼容 Agent 的技能目录。
+运行 `npx skills add MadebyNight/twinpeek --skill twinpeek`，可将 [TwinPeek Skill](skills/twinpeek) 加入兼容的 Agent。[Agent 接入指南](docs/agents.md) 包括 MCP 工具 `twinpeek_compare`、Node.js 和浏览器 API。CI 可用固定的 v1.2.0 包在本机检查，无需上传素材。
+
+```sh
+npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/twinpeek-1.2.0.tgz twinpeek before.webm after.webm --exact --fail-on-change
+```
+
+**两次 Playwright 录屏怎么比？** 先按同一画面事件对齐，裁到相同帧数，再用上面的 CI 命令。即使页面没改，录屏起点、动画时序和压缩噪声也可能不同。先比两次正常运行。若要用 `--threshold` 忽略噪声，还要用已知故障验证。阈值作用于整帧的平均 RGB 差异，设高了会漏掉局部变化。
 
 ## 功能
 
