@@ -21,6 +21,7 @@ Choose new filenames in existing directories. The optional HTML report contains 
 ## Agent interfaces
 
 - [One-frame test](https://madebynight.github.io/twinpeek/one-frame/) compares two included WebM recordings. Inspect frame 101 of 240. Install the agent skill with `npx skills add MadebyNight/twinpeek --skill twinpeek`.
+- [Playwright QA sample](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip) includes seven independent recordings, an offline comparison and verify.mjs. The script aligns a page-specific landmark and checks five 60-frame windows after calibration.
 - [Agent Skill](https://madebynight.github.io/twinpeek/SKILL.md) for visual regression workflows.
 - [MCP configuration](https://madebynight.github.io/twinpeek/mcp.json) for clients using mcpServers. The local stdio tool twinpeek_compare takes absolute a and b paths and returns structuredContent.
 - [Agent reference](https://madebynight.github.io/twinpeek/agents.md) with CLI, MCP, Node.js and browser examples.

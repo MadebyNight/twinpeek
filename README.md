@@ -14,6 +14,12 @@
 
 Everything runs locally. No account, install, watermark, or API key.
 
+## Why did two clean Playwright runs differ on every frame?
+
+The recordings started at different points in the page load. All 96 overlapping frames differed. A script aligned seven recordings of a synthetic checkout page on the first appearance of a gold lamp and used two clean runs to set a threshold. In 60-frame windows, TwinPeek flagged four frames in each of three runs with an error and none in two other clean runs.
+
+[Download the seven recordings and open `peak.png`](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip) or [reproduce the test](docs/playwright.md). The script handles alignment specifically for this page.
+
 ## Run it from an agent
 
 [Agent instructions](https://madebynight.github.io/twinpeek/llms.txt) · [MCP config](https://madebynight.github.io/twinpeek/mcp.json) · [SKILL.md](https://madebynight.github.io/twinpeek/SKILL.md)

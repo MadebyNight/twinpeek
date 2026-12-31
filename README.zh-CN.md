@@ -14,6 +14,12 @@
 
 无需注册，文件在本机处理，导出无水印。
 
+## 两次正常的 Playwright 录屏，为什么每一帧都不同？
+
+录屏从页面加载的不同阶段开始，重叠的 96 帧全都不同。我们录了 7 次合成商品页，用脚本按金色灯罩首次出现的画面对齐，再用两段正常录屏校准阈值。在各自的 60 帧窗口里，TwinPeek 从三段异常录屏中各找出 4 帧，另外两段正常录屏都没有超出阈值。
+
+[下载 7 段录屏和验证脚本](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.0/TwinPeek-Playwright-QA.zip)，解压后先看 `peak.png`，或按包内中文说明重跑。浏览器支持 VP9 播放时还可以拖动 `comparison.html` 里的时间轴。对齐脚本只适用于这个页面。
+
 ## 让 Agent 直接用
 
 [给 Agent 的说明](https://madebynight.github.io/twinpeek/llms.txt) · [MCP 配置](https://madebynight.github.io/twinpeek/mcp.json) · [SKILL.md](https://madebynight.github.io/twinpeek/SKILL.md)
