@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,6 +97,7 @@ try {
   assert.ok(compareTool, 'MCP tools/list must expose twinpeek_compare.');
   assert.ok(compareTool.inputSchema?.properties?.a && compareTool.inputSchema?.properties?.b);
   assert.ok(compareTool.inputSchema.properties.exact && compareTool.inputSchema.properties.vmaf);
+  assert.ok(compareTool.inputSchema.properties.profile, 'MCP profile input must be discoverable');
   const mcp = await client.callTool({ name: 'twinpeek_compare', arguments: { a, b, exact: true } });
   assert.ok(!mcp.isError, 'A valid pair must not be an MCP tool error.');
   assert.equal(mcp.structuredContent?.schemaVersion, 1);
@@ -104,13 +105,51 @@ try {
   assert.deepEqual(mcp.structuredContent.quality, result.quality);
   assert.deepEqual(mcp.structuredContent.coverage, result.coverage);
   assert.deepEqual(JSON.parse(mcp.content[0].text), mcp.structuredContent);
+
+  const sampleA = path.join(root, 'assets', 'one-frame', 'A-original.webm');
+  const sampleB = path.join(root, 'assets', 'one-frame', 'B-checkout.webm');
+  const normalControl = path.join(temp, 'normal-control.webm');
+  const profilePath = path.join(temp, 'event.json');
+  await copyFile(sampleA, normalControl);
+  await writeFile(profilePath, JSON.stringify({ name: 'checkout-button', fps: 30,
+    referenceFrame: 100, candidateFrame: 100, frames: 3,
+    control: { path: 'normal-control.webm', frame: 100 }, thresholdMultiplier: 2 }));
+  const profileMcp = await client.callTool({ name: 'twinpeek_compare', arguments: {
+    a: sampleA, b: sampleB, profile: profilePath
+  } });
+  assert.ok(!profileMcp.isError, profileMcp.content?.[0]?.text);
+  assert.equal(profileMcp.structuredContent?.coverage?.scope, 'window');
+  assert.equal(profileMcp.structuredContent?.coverage?.framesCompared, 3);
+  assert.equal(profileMcp.structuredContent?.profile?.name, 'checkout-button');
+  assert.equal(profileMcp.structuredContent?.firstChangedFrame, 101);
+  assert.equal(profileMcp.structuredContent?.changedFrames, 1);
+  assert.deepEqual(profileMcp.structuredContent?.profile?.candidateRange,
+    { startFrame: 100, endFrame: 103 });
+  assert.equal(profileMcp.structuredContent?.threshold, 0);
+  assert.deepEqual(profileMcp.structuredContent?.artifacts, {}, 'MCP profile needs no output path');
+  assert.deepEqual(JSON.parse(profileMcp.content[0].text), profileMcp.structuredContent);
+
+  const profileDiff = path.join(temp, 'profile-diff.png');
+  const profileJson = path.join(temp, 'profile-result.json');
+  const profileCli = run('ci', sampleA, sampleB, '--profile', profilePath,
+    '--png', profileDiff, '--json', profileJson);
+  assert.equal(profileCli.status, 1, profileCli.stderr);
+  const profileCliResult = JSON.parse(profileCli.stdout.trim());
+  for (const key of ['verdict', 'firstChangedFrame', 'changedFrames', 'threshold', 'profile', 'findings']) {
+    assert.deepEqual(profileMcp.structuredContent[key], profileCliResult[key], `MCP/CLI ${key} parity`);
+  }
+  const conflictingProfile = await client.callTool({ name: 'twinpeek_compare', arguments: {
+    a: sampleA, b: sampleB, profile: profilePath, threshold: .01
+  } });
+  assert.equal(conflictingProfile.isError, true, 'Profile rejects a contradictory threshold');
+  assert.match(conflictingProfile.content[0].text, /profile.*conflict|profile.*threshold/i);
   const failed = await client.callTool({
     name: 'twinpeek_compare', arguments: { a: path.join(temp, 'missing.png'), b }
   });
   assert.equal(failed.isError, true, 'Missing input must be an MCP tool error.');
   assert.match(failed.content[0].text, /failed|missing|not found|ENOENT/i);
 
-  console.log('CLI changed, identical, output protection, and MCP stdio contracts passed.');
+  console.log('CLI changed, identical, output protection, MCP profile calibration, and stdio contracts passed.');
 } finally {
   await client?.close();
   await browser?.close();

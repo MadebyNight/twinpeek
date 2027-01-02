@@ -19,6 +19,9 @@ async function fixture(t) {
   await writeFile(join(root, 'agent', 'engine.mjs'), `export async function comparePaths(options) {
     return { changed: true, artifacts: {}, received: options };
   }\n`);
+  await writeFile(join(root, 'agent', 'ci.mjs'), `export async function runCi(options) {
+    return { result: { received: options }, exitCode: 3 };
+  }\n`);
   return join(root, 'bin', 'twinpeek.mjs');
 }
 
@@ -87,4 +90,26 @@ test('help and version work without the engine', async t => {
   const version = run(cli, '--version');
   assert.equal(version.status, 0);
   assert.equal(version.stdout.trim(), '9.8.7');
+});
+
+test('ci passes exact window and artifact options to the runner', async t => {
+  const cli = await fixture(t);
+  const result = run(cli, 'ci', 'A.webm', 'B.webm', '--window', '60:120',
+    '--threshold', '.01', '--png', 'diff.png', '--json', 'result.json', '--report', 'report.html');
+  assert.equal(result.status, 3);
+  assert.deepEqual(JSON.parse(result.stdout).received, {
+    a: 'A.webm', b: 'B.webm', offset: 0, mode: 'diff', split: .5, blend: .5,
+    threshold: .01, png: 'diff.png', json: 'result.json', report: 'report.html',
+    fullResolution: false, exact: true, startFrame: 60, endFrame: 120
+  });
+  for (const args of [
+    ['ci', 'A', 'B', '--window', '120:60', '--png', 'p', '--json', 'j'],
+    ['ci', 'A', 'B', '--window', '1:2', '--start-frame', '1', '--png', 'p', '--json', 'j'],
+    ['ci', 'A', 'B', '--png', 'p'],
+    ['ci', 'A', 'B', '--png', 'p', '--json', 'j', '--fail-on-change'],
+  ]) {
+    const invalid = run(cli, ...args);
+    assert.equal(invalid.status, 4, JSON.stringify(args));
+    assert.equal(JSON.parse(invalid.stderr).code, 'USAGE_ERROR');
+  }
 });

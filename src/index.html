@@ -58,6 +58,10 @@
       <div id="drop" hidden><i data-i="Files"></i><span data-zh="松开以对比文件">Drop to compare</span></div>
     </div>
     <section id="transport">
+      <div id="review-track" hidden>
+        <div class="row"><strong id="track-label"></strong><span id="track-detail"></span></div>
+        <canvas id="score-map" width="1200" height="66" tabindex="0" role="slider" aria-label="Measured difference"></canvas>
+      </div>
       <div class="track"><input id="seek" type="range" min="0" max="8" step="0.001" value="0" aria-label="Seek"></div>
       <div class="row">
         <button id="play" aria-label="Play"></button><button id="prev" aria-label="Step back"><i data-i="StepBack"></i></button><button id="next" aria-label="Step forward"><i data-i="StepForward"></i></button>
@@ -74,12 +78,26 @@
     </nav>
   </section>
   <aside>
+    <section id="welcome">
+      <div class="eyebrow"><i data-i="ScanLine"></i><span data-zh="本地逐帧检查">FRAME INSPECTION</span></div>
+      <h1 data-zh="找出异常的那一帧">Catch the frame you missed.</h1>
+      <p data-zh="拖入修改前后的录屏或截图。定位变化发生的时间和位置，导出可回放的报告。">Drop in two recordings or screenshots. See when and where they differ, then share a replayable report.</p>
+      <button id="start-import" class="primary"><i data-i="FolderOpen"></i><span data-zh="选择两份文件">Choose two files</span></button>
+      <button id="sample"><i data-i="Play"></i><span data-zh="试试 33 毫秒的结算异常">Try the 33 ms checkout glitch</span></button>
+      <small data-zh="文件留在本机 · 无需注册 · 可离线使用">Local files only · No account · Works offline</small>
+    </section>
     <section class="sources">
       <div class="row"><h2 data-zh="素材">Sources</h2><div class="grow"></div><button class="quiet" id="swap" aria-label="Swap sources"><i data-i="ArrowDownUp"></i><span data-zh="交换">Swap</span></button></div>
       <div id="files"></div>
       <button id="dropzone"><i data-i="Plus"></i><span data-zh="拖入两张图片或两段视频">Drop two images or videos</span></button>
+      <div id="preflight" class="preflight" role="status" aria-live="polite" hidden>
+        <strong id="preflight-title"></strong>
+        <p id="preflight-detail"></p>
+      </div>
     </section>
     <section id="sync">
+      <button id="mark-event" hidden><i data-i="Columns2"></i><span data-zh="按同一事件对齐录屏">Align by a shared event</span></button>
+      <p id="event-summary" hidden></p>
       <div class="row"><h2 data-zh="B 时间偏移">B offset</h2><div class="grow"></div><button class="quiet" id="reset" aria-label="Reset offset"><i data-i="RotateCcw"></i></button></div>
       <div class="offset">
         <button id="earlier" aria-label="Earlier"><i data-i="Minus"></i></button>
@@ -99,6 +117,16 @@
       <div id="precision">
         <div class="row"><h2 data-zh="精确比较">Exact comparison</h2><div class="grow"></div><span class="precision-badge">PIXEL / FRAME</span></div>
         <p id="precision-note"></p>
+        <label id="tolerance" hidden><span data-zh="差异阈值（0 至 1）">Threshold (0 to 1)</span><input id="threshold" type="number" required min="0" max="1" step="any" value="0"></label>
+        <div id="compare-window" class="compare-window" hidden>
+          <div class="window-head"><strong data-zh="比较范围 · A 时间轴">Compare range · A timeline</strong><select id="window-unit" aria-label="Range unit"><option value="frames" data-zh="帧">Frames</option><option value="seconds" data-zh="秒">Seconds</option></select></div>
+          <div class="window-fields">
+            <label><span data-zh="起点（含）">Start (included)</span><input id="window-start" type="number" step="1" min="0" inputmode="decimal"></label>
+            <label><span data-zh="终点（不含）">End (excluded)</span><input id="window-end" type="number" step="1" min="1" inputmode="decimal"></label>
+          </div>
+          <p id="window-help"></p><p id="window-error" role="alert" hidden></p>
+          <button id="window-reset" class="quiet" data-zh="使用完整重叠范围">Use full overlap</button>
+        </div>
         <button id="exact"><i data-i="ScanLine"></i><span data-zh="比较每一帧">Compare every frame</span></button>
         <div id="precision-feedback" aria-live="polite">
           <progress id="precision-progress" max="1" hidden></progress>
@@ -106,14 +134,20 @@
           <p id="precision-error" hidden role="alert"></p>
         </div>
         <div id="precision-result" hidden>
-          <div class="precision-verdict" id="precision-verdict"></div>
+          <div class="precision-verdict" id="precision-verdict" role="status"></div>
+          <p id="precision-coverage" class="precision-coverage" hidden></p>
           <div class="precision-grid" id="precision-metrics"></div>
           <p id="precision-detail"></p>
+          <div id="precision-findings" hidden><h3 data-zh="差异片段">Changed spans</h3><div id="precision-events"></div></div>
           <div class="precision-actions">
             <button id="precision-first" hidden></button>
             <button id="precision-peak"></button>
             <button id="precision-align" hidden></button>
+            <button id="precision-copy" data-zh="复制证据 JSON">Copy evidence JSON</button>
+            <button id="save-profile" hidden data-zh="保存 CI 配置">Save CI profile</button>
+            <button id="save-report" data-zh="下载可回放报告">Download replay report</button>
           </div>
+          <p class="result-next" data-zh="可复制 JSON 交给自动化流程，或导出 HTML 供他人查看画面。">Copy JSON for an automated check, or export HTML so someone else can inspect the visuals.</p>
         </div>
       </div>
     </section>
@@ -131,6 +165,7 @@
 <dialog id="shortcuts"><button id="close" aria-label="Close"><i data-i="X"></i></button><h2 data-zh="快捷键">Shortcuts</h2><div id="help"></div></dialog>
 <dialog id="work"><div class="row"><strong></strong><div class="grow"></div><span></span></div><progress max="1"></progress><button id="cancel" data-zh="取消">Cancel</button></dialog>
 <div id="toast" hidden role="status"></div>
+<script id="sample-clips" type="application/json">CLIP_DATA</script>
 <script>/* SCRIPT */</script>
 <!-- NOTICES -->
 </body>

@@ -49,9 +49,9 @@ try {
   assert.match(overlap, /A #0–#118 \/ 120 · B #1–#119 \/ 120/);
   await page.locator('#offset').fill('0.015');
   await page.locator('#offset').dispatchEvent('change');
-  await exact.click();
-  await page.locator('#precision-error').waitFor({state:'visible'});
-  assert.match(await page.locator('#precision-error').innerText(), /whole-frame offset/);
+  assert.equal(await exact.isDisabled(), true, 'Invalid offsets must be blocked before a scan');
+  assert.match(await page.locator('#window-help').innerText(), /整帧重叠范围/);
+  assert.equal(await page.locator('#precision-result').isVisible(), false);
   await page.locator('#offset').fill('0');
   await page.locator('#offset').dispatchEvent('change');
   await exact.click();

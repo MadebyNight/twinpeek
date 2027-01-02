@@ -2,6 +2,7 @@ import { BlobSource, Input, MP4, QTFF, WEBM, VideoSampleSink } from 'mediabunny'
 import { estimateShift } from './analysis.js';
 import { measureFrame, summarizeQuality } from './precision-metrics.js';
 import { render } from './render.js';
+import { findingCollector, unmatchedRanges } from './evidence.js';
 
 function context(width, height) {
   const canvas = Object.assign(document.createElement('canvas'), { width, height });
@@ -38,6 +39,24 @@ async function inspect(input, source) {
   return { source, track, count, fps, tolerance };
 }
 
+/** Use the same container, codec, cadence and timestamp checks as exact compare. */
+export async function inspectExactSources(sources) {
+  if (sources[0].kind !== sources[1].kind ||
+      sources[0].width !== sources[1].width || sources[0].height !== sources[1].height) {
+    throw new RangeError('Exact mode requires two images or two videos with the same dimensions');
+  }
+  if (sources[0].kind !== 'video') return { fps: null, frames: [1, 1] };
+  const inputs = sources.map(source => new Input({ formats: [MP4, QTFF, WEBM],
+    source: new BlobSource(source.file) }));
+  try {
+    const info = await Promise.all(inputs.map((input, i) => inspect(input, sources[i])));
+    planOverlap(info[0], info[1], 0);
+    return { fps: info[0].fps, frames: info.map(item => item.count) };
+  } finally {
+    for (const input of inputs) input.dispose();
+  }
+}
+
 export function planOverlap(a, b, offset) {
   const { fps } = a;
   if (Math.abs(fps - b.fps) > 1e-6) throw new RangeError('Exact mode requires matching frame rates');
@@ -53,7 +72,7 @@ export function planOverlap(a, b, offset) {
     fullInputs: framesCompared === a.count && framesCompared === b.count };
 }
 
-async function* decode(info, start, frames, ctx, signal) {
+async function* decode(info, start, frames, ctx, signal, stopEarly = false) {
   const { track, count, fps, tolerance, source: { width, height } } = info;
   const sink = new VideoSampleSink(track);
   let index = 0;
@@ -77,6 +96,7 @@ async function* decode(info, start, frames, ctx, signal) {
       sample.close();
     }
     if (include) yield ctx.getImageData(0, 0, width, height);
+    if (stopEarly && index >= start + frames) return;
   }
   if (index !== count) throw new Error('Decoded ' + index + ' of ' + count + ' expected frames');
 }
@@ -99,7 +119,8 @@ function signature(frame, small) {
   return values;
 }
 
-export async function compareExact(sources, { offset, threshold, at, mode, split, blend, png, report, signal, onProgress }) {
+export async function compareExact(sources, { offset, threshold, at, mode, split, blend, png, report, capture = false,
+  signal, onProgress, startFrame, endFrame, timeline }) {
   signal?.throwIfAborted();
   const { width, height, kind } = sources[0];
   if (sources[1].kind !== kind || width !== sources[1].width || height !== sources[1].height) {
@@ -112,20 +133,38 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     let plan;
+    let inspected;
     const frames = sources.map(() => context(width, height));
+    let naturalPlan;
     if (video) {
       for (const source of sources) {
         inputs.push(new Input({ formats: [MP4, QTFF, WEBM], source: new BlobSource(source.file) }));
       }
-      const [a, b] = await Promise.all(inputs.map((input, i) => inspect(input, sources[i])));
-      plan = planOverlap(a, b, offset);
-      streams.push(decode(a, plan.startFrameA, plan.framesCompared, frames[0], signal),
-        decode(b, plan.startFrameB, plan.framesCompared, frames[1], signal));
+      inspected = await Promise.all(inputs.map((input, i) => inspect(input, sources[i])));
+      naturalPlan = planOverlap(inspected[0], inspected[1], offset);
     } else {
       plan = { fps: null, startFrameA: 0, startFrameB: 0, totalFramesA: 1, totalFramesB: 1,
         framesCompared: 1, fullInputs: true };
-      streams.push(...sources.map((s, i) => still(s, frames[i])));
+      naturalPlan = plan;
     }
+    const naturalStart = naturalPlan.startFrameA;
+    const naturalEnd = naturalStart + naturalPlan.framesCompared;
+    const windowStart = startFrame === undefined ? naturalStart : startFrame;
+    const windowEnd = endFrame === undefined ? naturalEnd : endFrame;
+    if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) ||
+        windowStart < naturalStart || windowEnd > naturalEnd || windowEnd <= windowStart) {
+      throw new RangeError(`Frame window must be within A frames [${naturalStart}, ${naturalEnd}) with startFrame < endFrame`);
+    }
+    const partialWindow = windowStart !== naturalStart || windowEnd !== naturalEnd;
+    const requestedWindow = startFrame !== undefined || endFrame !== undefined;
+    plan = { ...naturalPlan, startFrameA: windowStart,
+      startFrameB: naturalPlan.startFrameB + windowStart - naturalStart,
+      framesCompared: windowEnd - windowStart,
+      fullInputs: !partialWindow && naturalPlan.fullInputs };
+    if (video) {
+      streams.push(decode(inspected[0], plan.startFrameA, plan.framesCompared, frames[0], signal, partialWindow),
+        decode(inspected[1], plan.startFrameB, plan.framesCompared, frames[1], signal, partialWindow));
+    } else streams.push(...sources.map((s, i) => still(s, frames[i])));
     const { fps, startFrameA, startFrameB, framesCompared } = plan;
     const start = video ? startFrameA / fps : 0;
     const end = video ? (startFrameA + framesCompared) / fps : 0;
@@ -138,6 +177,8 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
     let snapshots;
     const small = video ? context(20, 15) : null;
     const left = [], right = [];
+    const events = findingCollector(threshold);
+    const scores = timeline ? [] : null;
     let error = 0, ssim = 0, changedFrames = 0, firstChangedFrame = null;
     let peak = null, peakFrame = 0;
     let lastPaint = performance.now();
@@ -147,6 +188,8 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
       if (a.done || b.done) throw new Error('Incomplete video decode');
       const index = startFrameA + i;
       const m = measureFrame(a.value, b.value);
+      events.add(index, m.score, m.bounds);
+      if (scores) scores.push(m.score);
       error += m.squaredError;
       ssim += m.ssim;
       if (m.score > threshold) {
@@ -163,7 +206,7 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
       if ((at === undefined && isPeak) || (at !== undefined && index === selectedFrame)) {
         // Each decoder yield owns its pixel buffer. Retain just the selected
         // pair and encode it once, even if the peak moves during the scan.
-        if (report && video) snapshots = [a.value, b.value];
+        if ((report || capture) && video) snapshots = [a.value, b.value];
         if (image) render(image, frames.map(ctx => ({ width, height, kind: 'image', element: ctx.canvas })),
           { mode, split, blend });
       }
@@ -177,7 +220,7 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
         lastPaint = performance.now();
       }
     }
-    // Drain both tails and reconcile the decoded counts before claiming coverage.
+    // Full natural-overlap scans still reconcile every decoded frame.
     for (const stream of streams) {
       if (!(await stream.next()).done) throw new Error('Unexpected extra frame');
     }
@@ -186,6 +229,9 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
     const applied = video ? (startFrameB - startFrameA) / fps : 0;
     const peakTime = video ? peakFrame / fps : 0;
     const frameIndex = at === undefined ? peakFrame : selectedFrame;
+    const complete = true;
+    const scope = requestedWindow ? 'window' : plan.fullInputs ? 'full' : 'overlap';
+    const findings = events.finish();
     onProgress?.(1);
     signal?.throwIfAborted();
     return { image, snapshots, result: {
@@ -196,7 +242,13 @@ export async function compareExact(sources, { offset, threshold, at, mode, split
         video ? firstChangedFrame / fps : 0,
       suggestedOffset: timing.shift === null ? null : applied + timing.shift, confidence: timing.confidence,
       quality: summarizeQuality(error, ssim, width * height, framesCompared),
-      coverage: { strategy: 'exact', width, height, complete: true, ...plan },
+      alignment: { offsetFrames: startFrameB - startFrameA, offsetSeconds: applied, fps },
+      findings,
+      ...(scores ? { scores } : {}),
+      coverage: { strategy: 'exact', width, height, complete, ...plan, scope,
+        ...(requestedWindow ? { requestedRange: { startFrame: windowStart, endFrame: windowEnd } } : {}),
+        unmatchedA: unmatchedRanges(plan.totalFramesA, startFrameA, framesCompared),
+        unmatchedB: unmatchedRanges(plan.totalFramesB, startFrameB, framesCompared) },
     } };
   } catch (error) {
     signal?.throwIfAborted();

@@ -1,3 +1,5 @@
+import { BlobSource, Input, MP4, QTFF, WEBM, VideoSampleSink } from 'mediabunny';
+
 const LOAD_TIMEOUT_MS = 12000;
 const SEEK_TIMEOUT_MS = 3500;
 const FRAME_SECONDS = 1 / 30;
@@ -52,6 +54,8 @@ export async function openSource(file) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      source._revision = (source._revision || 0) + 1;
+      source._input?.dispose();
       source._seek?.cancel();
       if (kind === 'video') {
         element.pause();
@@ -123,6 +127,39 @@ export async function seekSource(source, time) {
     : Number.MAX_SAFE_INTEGER;
   const target = Math.min(time, end);
   source._seek?.cancel();
+  const revision = source._revision = (source._revision || 0) + 1;
+  // Some Playwright WebMs load their first frame, then native playback
+  // fails on a later packet. The exact decoder can still read those frames.
+  if (source._input || video.error) return decodePreview(source, target, revision);
+  try {
+    await nativeSeek(source, video, target);
+  } catch (error) {
+    if (error.name === 'AbortError' || !source.file || !Number.isFinite(source.duration)) throw error;
+    await decodePreview(source, target, revision);
+  }
+}
+
+async function decodePreview(source, target, revision) {
+  if (!source._input) {
+    source._input = new Input({formats:[MP4, QTFF, WEBM], source:new BlobSource(source.file)});
+    source._sink = source._input.getPrimaryVideoTrack().then(track => {
+      if (!track) throw new Error('No video track for frame preview');
+      return new VideoSampleSink(track);
+    });
+  }
+  const sink = await source._sink;
+  if (source._revision !== revision) throw abortError();
+  const sample = await sink.getSample(target);
+  try {
+    if (source._revision !== revision) throw abortError();
+    if (!sample) throw new Error('No video sample at the requested time');
+    const canvas = source.preview ??= Object.assign(document.createElement('canvas'),
+      {width:source.width, height:source.height});
+    sample.draw(canvas.getContext('2d'), 0, 0, canvas.width, canvas.height);
+  } finally { sample?.close(); }
+}
+
+function nativeSeek(source, video, target) {
   return new Promise((resolve, reject) => {
     let finished = false;
     let timer;

@@ -27,6 +27,7 @@ npx playwright install chromium
 npm run test:e2e
 npm run test:agent
 npm run test:precision
+npm run test:workflow
 ```
 
 The browser test opens `dist/index.html` and an exported report offline.
@@ -36,6 +37,11 @@ The precision suite needs FFmpeg with libvpx-vp9 to generate lossless videos.
 It checks a single-frame flash, a one-pixel 4K edit, inverse fine stripes,
 timestamp gaps, whole-frame offsets and parity across browser, CLI and MCP.
 The optional VMAF unit test uses ffprobe and FFmpeg with libvmaf.
+The workflow tests cover file import, event alignment, exact measurement,
+the measured score map, profile export and the offline report. See
+[docs/profiles.md](docs/profiles.md) for the frame anchors and normal-control
+calibration contract. The [GitHub Actions guide](docs/actions.md) documents the
+CI gate and artifact behavior.
 
 ## Source map
 
@@ -43,7 +49,9 @@ The optional VMAF unit test uses ffprobe and FFmpeg with libvmaf.
 - `src/media.js` loads files and seeks. `src/render.js` draws comparison modes.
 - `src/analysis.js` samples frames. `src/export.js` and `src/viewer.js` create and run exports.
 - `src/exact.js` pairs and counts decoded frames. `src/precision-metrics.js` scores full rasters.
+- `src/evidence.js` groups contiguous changed frames. `src/preflight-ui.js` plans the visible frame window.
 - `agent/vmaf.mjs` runs the optional local VMAF comparison for Node, CLI and MCP.
+- `agent/profile.mjs` validates event anchors and calibration. `agent/ci.mjs` runs exact CI gates.
 - `src/demo.js` and `src/glitch.js` draw the built-in examples.
 - `src/compare.js` exposes the browser API. `agent/engine.mjs` drives it for the CLI and MCP.
 - `scripts/build.mjs` bundles the app into `dist/index.html`.

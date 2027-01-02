@@ -52,6 +52,7 @@ function demoFrame(source, time) {
 }
 
 function imageFor(source, time) {
+  if (source.preview) return source.preview;
   if (source.kind === 'demo') return demoFrame(source, time);
   if ((source.kind === 'image' || source.kind === 'video') && source.element) return source.element;
   throw new TypeError(`Unsupported source kind: ${source?.kind}`);

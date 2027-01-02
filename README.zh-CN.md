@@ -1,10 +1,26 @@
 # TwinPeek
 
-**在浏览器里逐帧对比两段视频。** TwinPeek 能找出最早发生变化的帧，标出差异最大的画面区域。用两段 8 秒录屏试试看，240 帧里，哪一帧有错误提示挡住了「加入购物袋」按钮？
+**从两段录屏里找出视觉回归。** TwinPeek 检查选定范围内的每一帧，标出变化的位置，并保存可离线回看的证据。两段 8 秒合成录屏中，错误提示只挡住「加入购物袋」按钮一帧。
 
 [**浏览器里实测单帧异常**](https://madebynight.github.io/twinpeek/one-frame/) · [在线使用](https://madebynight.github.io/twinpeek/) · [另一个 0.4 秒闪屏示例](https://madebynight.github.io/twinpeek/#glitch) · [下载离线版](https://github.com/MadebyNight/twinpeek/releases/latest/download/TwinPeek.html) · [English](README.md)
 
 [![TwinPeek 精确比较定位到「加入购物袋」按钮被遮住的那一帧](assets/one-frame.png)](https://madebynight.github.io/twinpeek/one-frame/)
+
+## 使用当前源码版
+
+v1.2.1 下载包仍使用旧界面。使用 Node.js 22 或更高版本即可在本机运行下面的源码版。
+
+```sh
+git clone https://github.com/MadebyNight/twinpeek.git
+cd twinpeek
+npm ci
+npm run build
+npm run dev
+```
+
+打开 `http://127.0.0.1:4173/`。构建出的 `dist/index.html` 是可离线打开的单文件应用，内置单帧样例，点击「试试 33 毫秒的结算异常」即可直接验看。导入自己的两份文件后，先看兼容性检查。两次录屏起点不同时，用「按同一事件对齐录屏」分别选中原片里同一个画面事件，设置 A 的帧范围与阈值，再点「比较所选帧」。点击差异时间线或异常片段就能跳到对应画面。可以导出独立 HTML 报告和 JSON 证据。在对齐对话框里选另一段正常录屏后，还会自动校准阈值并开放「保存 CI 配置」。
+
+Playwright 回归检查可用[另一段正常录屏校准配置](docs/profiles.md)，然后执行 `node bin/twinpeek.mjs ci A.webm B.webm --profile event.json --png diff.png --json result.json --report report.html`。[GitHub Actions 接入说明](docs/actions.md)会在发现变化时保留 PNG 与 JSON。精确比较要求尺寸和恒定帧率匹配的 SDR 视频。结论只覆盖所选窗口，其他帧列在 `coverage.unmatchedA/B`。
 
 ## 实测单帧异常
 
@@ -16,9 +32,9 @@
 
 ## 两次正常的 Playwright 录屏，为什么每一帧都不同？
 
-录屏从页面加载的不同阶段开始，重叠的 96 帧全都不同。我们录了 7 次合成商品页，用脚本按金色灯罩首次出现的画面对齐，再用两段正常录屏校准阈值。在各自的 60 帧窗口里，TwinPeek 从三段异常录屏中各找出 4 帧，另外两段正常录屏都没有超出阈值。
+录屏从页面加载的不同阶段开始，重叠的 96 帧全都不同。当前源码版可以直接对七段合成商品页的原片设置事件锚点，以另一段正常录屏校准阈值。在各自的 60 帧窗口里，三段异常录屏各有 4 帧超过阈值，另外两段正常录屏是 0 帧。异常在候选原片中的起始帧分别是 28、15 和 45。结论只针对这组合成页面与录制环境。
 
-[下载 7 段录屏和验证脚本](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip)，解压后先看 `peak.png`，或按包内中文说明重跑。浏览器支持 VP9 播放时可以拖动 `comparison.html` 里的时间轴，解码失败时会显示第 29 帧的两张静帧。对齐脚本只适用于这个页面。
+[下载 7 段录屏和验证脚本](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip)，解压后先看 `peak.png`，或按包内中文说明重跑。v1.2.1 脚本会按这个页面的特定画面裁片。当前源码的[事件配置](docs/profiles.md)可直接检查原片。旧报告 `comparison.html` 能回看当时的对齐片段。
 
 ## 让 Agent 直接用
 
@@ -38,18 +54,18 @@ npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1
 npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --fail-on-change
 ```
 
-**两次 Playwright 录屏怎么比？** 先按同一画面事件对齐，裁到相同帧数，再用上面的 CI 命令。即使页面没改，录屏起点、动画时序和压缩噪声也可能不同。先比两次正常运行。若要用 `--threshold` 忽略噪声，还要用已知故障验证。阈值作用于整帧的平均 RGB 差异，设高了会漏掉局部变化。
+**两次 Playwright 录屏怎么比？** 上面的 v1.2.1 包需要先裁好对齐片段。当前源码支持用[事件配置](docs/profiles.md)直接输入原片，在 A、另一段正常录屏和 B 中标出同一画面事件，再由 CLI 用正常对照校准阈值。还要用已知故障验证阈值；整帧平均 RGB 阈值设高了会漏掉局部变化。
 
 ## 功能
 
 | 场景 | 操作 |
 | --- | --- |
 | 看两版录屏、渲染或压缩效果 | 同步静音播放，按选定帧率步进，循环、调速，最多放大 8 倍后拖动两个画面。 |
-| 对齐不同时间开始的录屏 | 输入 B 偏移秒数，或用 `[` 和 `]` 微调。正数代表显示 B 中更晚的画面。找到可靠匹配时，扫描会给出可选的调整值。 |
-| 检查细节 | 支持滑动、并排、透明度叠加和 RGB 绝对差。精确比较后点「定位峰值差异」，差异视图会标出变化区域。 |
+| 对齐不同时间开始的录屏 | 当前源码版可在 A、B 原片中标出同一事件；也能输入 B 偏移秒数，或用 `[` 和 `]` 微调。正数代表 B 中更晚的画面。 |
+| 检查细节 | 支持滑动、并排、透明度叠加和 RGB 绝对差。当前源码版的实测差异图和差异片段能跳转到具体帧，「定位峰值差异」会标出范围。 |
 | 分享对比结果 | 导出当前画面 PNG、从播放位置起最长 6 秒的循环 GIF，或包含两个本地文件的交互式 HTML。 |
 
-**HTML 报告包含两份完整原文件和文件名**，其中可能有音频、元数据或个人信息。新导出的视频报告还会保存导出位置的两路静帧。若另一台浏览器无法解码视频，报告会显示这两张静帧，并停用播放和时间轴拖动。对比模式仍可用于查看静帧。静帧缺失或无法读取时，报告会明确提示无法显示对比。静帧只展示一个时刻，不能证明已经检查了全部帧。
+**HTML 报告包含两份完整原文件和文件名**，其中可能有音频、元数据或个人信息。精确比较后导出的报告还包含结论、检查范围、差异片段和覆盖证据，并能回放原片。视频报告会保存导出位置的两路静帧。若另一台浏览器无法解码视频，报告会显示静帧，并停用播放和时间轴拖动。静帧只展示一个时刻，应按报告内的覆盖证据判断检查了哪些帧。
 
 两份输入合计上限为 100 MiB，原文件经 Base64 编码后约增大三分之一，静帧还会增加体积。若只需分享可见画面，可以导出 PNG 或 GIF。报告会保留时间、偏移量与对比模式，缩放和平移只用于编辑器内查看。
 

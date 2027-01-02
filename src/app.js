@@ -8,9 +8,13 @@ import { clampOffset, openSource, rangeFor, seekSource } from './media.js';
 import { dimensions, drawSource, render } from './render.js';
 import { makeGif, makeReport } from './export.js';
 import { analyze } from './analysis.js';
-import { compare } from './compare.js';
+import { compare, preflight } from './compare.js';
+import { chooseAnchors } from './anchors.js';
+import { calibratedThreshold, profileEvidence, profileWindow, validateProfile } from '../agent/profile.mjs';
+import { scoreTrack } from './score-track.js';
+import { overlapFrames, frameBoundary, validWindow } from './preflight-ui.js';
 
-window.TwinPeek = Object.freeze({ compare });
+window.TwinPeek = Object.freeze({ compare, preflight });
 
 const icons = { ArrowDownUp, Blend, ChartNoAxesColumn, ChevronDown, ChevronsLeftRight,
   Clapperboard, Columns2, Contrast, Download, FileCode2, Files, FolderOpen, ImageDown,
@@ -30,8 +34,13 @@ function clock(t) {
 let chinese = navigator.language.startsWith('zh');
 try { chinese = (localStorage.getItem('twinpeek-lang') || navigator.language).startsWith('zh'); } catch {}
 let sources, analysis, timer, target, busy, dragging;
-let precisionResult = null, precisionError = null, precisionStatus = '', precisionProgress = 0;
+let precisionResult = null, precisionSnapshots = null, precisionError = null, precisionStatus = '', precisionProgress = 0;
 let precisionLocated = false, precisionLocateTime = 0;
+let preflightResult = null, preflightBusy = false;
+let compareWindow = null, windowStart = null, windowEnd = null;
+let windowIsCustom = false;
+let marked, savedProfile, preflightId = 0;
+const track = scoreTrack($, text, frame => jump(precisionFrameTime(frame / precisionResult.coverage.fps)));
 let playing = false, epoch = 0, loop = true, generation = 0;
 let range = {start:0, end:8};
 const state = { mode:'wipe', split:.47, blend:.5, time:0, offset:0, zoom:1, panX:0, panY:0 };
@@ -88,8 +97,114 @@ function translate() {
   }
   updateCards();
   controls();
+  renderPreflight();
   renderPrecision();
 }
+function renderPreflight() {
+  const panel = $('preflight');
+  panel.hidden = !localPair();
+  if (panel.hidden) return;
+  panel.classList.toggle('blocked', !!preflightResult && !preflightResult.compatible);
+  $('preflight-title').textContent = preflightBusy
+    ? text('Checking files…', '正在检查文件…')
+    : preflightResult?.compatible ? text('Ready for exact comparison', '可以精确比较')
+    : text('Exact comparison needs attention', '精确比较需要处理');
+  $('preflight-detail').textContent = preflightBusy
+    ? text('Reading frame and format information on this device.', '正在本机读取帧和格式信息。')
+    : preflightResult?.compatible
+      ? preflightResult.sources.map((s,i) => (i ? 'B ' : 'A ') + s.frames + text(' frames',' 帧')).join(' · ') +
+        (preflightResult.sources[0].fps ? ' · ' + Number(preflightResult.sources[0].fps.toFixed(3)) + ' fps' : '')
+      : preflightAdvice(preflightResult?.reason);
+}
+function preflightAdvice(reason) {
+  if (!reason) return text('Try two supported files of the same type and dimensions.', '请使用两份受支持、类型和尺寸相同的文件。');
+  if (!chinese) return reason;
+  const rules = [
+    [/dimension|size/i, '两份文件的画面尺寸不同，请换成同尺寸素材。'],
+    [/frame rate|fps|constant|cadence/i, '视频帧率不匹配或不固定，请使用帧率相同且固定的视频。'],
+    [/decode|codec|webcodecs/i, '当前浏览器无法解码该视频，请尝试受支持的编码或浏览器。'],
+    [/track|audio/i, '视频轨道不符合精确比较要求，请使用单视频轨道文件。'],
+    [/type|image|video/i, '请使用两张图片或两段视频。']
+  ];
+  return rules.find(([pattern]) => pattern.test(reason))?.[1] || `无法精确比较：${reason}`;
+}
+async function runPreflight() {
+  const id = ++preflightId;
+  preflightResult = null;
+  compareWindow = null;
+  preflightBusy = localPair();
+  renderPreflight(); controls();
+  if (!preflightBusy) return;
+  const files = sources.map(source => source.file);
+  try {
+    const result = await preflight(files);
+    if (preflightId !== id) return;
+    preflightResult = result;
+    const fps = result.compatible && result.sources[0].fps;
+    if (fps) {
+      const label = Number(fps.toFixed(7)) + ' fps';
+      if (![...$('fps').options].some(o => o.value === label)) $('fps').add(new Option(label, label));
+      $('fps').value = label;
+    }
+  } catch (error) {
+    if (preflightId !== id) return;
+    preflightResult = { compatible:false, reason:error.message || String(error) };
+  } finally {
+    if (preflightId !== id) return;
+    preflightBusy = false;
+    compareWindow = preflightResult?.compatible ? overlapFrames(preflightResult.sources, state.offset) : null;
+    windowStart = compareWindow?.start ?? null;
+    windowEnd = compareWindow?.end ?? null;
+    windowIsCustom = false;
+    renderPreflight(); controls();
+  }
+}
+function renderWindow() {
+  const panel = $('compare-window');
+  const video = preflightResult?.sources?.[0]?.kind === 'video';
+  panel.hidden = !preflightResult?.compatible || !video;
+  if (panel.hidden) return;
+  const fps = compareWindow?.fps;
+  const unit = $('window-unit').value;
+  const scale = unit === 'seconds' ? fps : 1;
+  const format = value => unit === 'seconds' ? Number((value / scale).toFixed(6)) : value;
+  if (compareWindow) {
+    $('window-start').value = format(windowStart ?? compareWindow.start);
+    $('window-end').value = format(windowEnd ?? compareWindow.end);
+    $('window-start').step = $('window-end').step = unit === 'seconds' ? String(Number((1 / fps).toFixed(7))) : '1';
+    $('window-start').min = format(compareWindow.start);
+    $('window-end').max = format(compareWindow.end);
+  }
+  $('window-help').textContent = compareWindow
+    ? text(`Available A frames ${compareWindow.start}–${compareWindow.end} (end excluded) · ${fps.toFixed(3)} fps. Selected ${windowStart}–${windowEnd}.`,
+      `可比较的 A 帧为 ${compareWindow.start}–${compareWindow.end}（不含终点）· ${fps.toFixed(3)} fps。当前选择 ${windowStart}–${windowEnd}。`)
+    : text('This offset has no whole-frame overlap. Adjust B offset.', '此偏移没有整帧重叠范围，请调整 B 偏移。');
+  const valid = validWindow(windowStart, windowEnd, compareWindow);
+  $('window-error').hidden = valid;
+  $('window-error').textContent = valid ? '' : text('Enter a start and end inside the available overlap, with end after start.', '起点和终点须在可比较范围内，且终点晚于起点。');
+}
+function editWindow() {
+  forgetEvent();
+  resetPrecision();
+  const unit = $('window-unit').value;
+  const fps = compareWindow?.fps;
+  windowStart = frameBoundary($('window-start').value, unit, fps);
+  windowEnd = frameBoundary($('window-end').value, unit, fps);
+  windowIsCustom = true;
+  renderWindow();
+  controls();
+}
+$('window-start').addEventListener('change', editWindow);
+$('window-end').addEventListener('change', editWindow);
+$('window-unit').addEventListener('change', renderWindow);
+$('window-reset').onclick = () => {
+  forgetEvent();
+  resetPrecision();
+  windowStart = compareWindow?.start ?? null;
+  windowEnd = compareWindow?.end ?? null;
+  windowIsCustom = false;
+  renderWindow(); controls();
+};
 function updateCards() {
   $('files').replaceChildren(...sources.map((source, index) => {
     const card = document.createElement('button');
@@ -200,6 +315,7 @@ function updateTime() {
   $('seek').value = state.time;
   $('seek').style.setProperty('--p', (span() ? (state.time - range.start) / span() * 100 : 0) + '%');
   if (analysis) chart();
+  track.move(state.time);
   renderBounds();
 }
 function renderQuickScan(exactReady) {
@@ -234,6 +350,19 @@ function renderQuickScan(exactReady) {
   if (analysis.shift) $('align').textContent = text('Adjust B by ', '将 B 调整 ') + signed(analysis.shift);
 }
 function controls() {
+  const demoPair = sources.every(source => source.kind === 'demo');
+  $('welcome').hidden = !demoPair;
+  $('workspace').classList.toggle('demo-pair', demoPair && !analysis);
+  $('workspace').classList.toggle('has-pair', localPair());
+  $('workspace').classList.toggle('has-result', !!precisionResult);
+  $('mark-event').hidden = !preflightResult?.compatible || !preflightResult.sources[0].fps;
+  $('event-summary').hidden = !marked;
+  $('event-summary').textContent = marked ? marked.name + ' · A #' + marked.referenceFrame +
+    ' / B #' + marked.candidateFrame + (marked.controlFile ? ' / C #' + marked.controlFrame +
+      text(' · normal peak × 2', ' · 正常峰值 × 2') : '') : '';
+  $('tolerance').hidden = !preflightResult?.compatible;
+  $('threshold').disabled = !!marked?.controlFile;
+  $('save-profile').hidden = !savedProfile || !precisionResult;
   // The standalone editor does not ship with the separate WebM sample page.
   $('examples').hidden = location.protocol === 'file:' || !sources.every(source => source.kind === 'demo');
   range = rangeFor(sources, state.offset);
@@ -248,6 +377,7 @@ function controls() {
   $('quick').hidden = !span();
   const oversized = localPair() && sources[0].file.size + sources[1].file.size > 100 * 1024 * 1024;
   $('report').disabled = !localPair() || oversized;
+  $('save-report').disabled = $('report').disabled;
   $('report').querySelector('small').textContent = !localPair() ? text('Open two files to enable', '请先打开两份本地文件')
     : oversized ? text('100 MiB combined limit','两份文件合计上限 100 MiB')
     : text('Includes both original files and names','包含两份原文件和文件名');
@@ -255,7 +385,12 @@ function controls() {
   const exactReady = localPair() && sources[0].kind === sources[1].kind &&
     sources[0].width === sources[1].width && sources[0].height === sources[1].height;
   renderQuickScan(exactReady);
-  $('exact').disabled = !exactReady || !!busy;
+  renderWindow();
+  $('exact').querySelector('span').textContent = marked?.controlFile ? text('Calibrate & compare','校准并比较') :
+    sources[0].kind === 'image' ? text('Compare every pixel', '逐像素比较') :
+    windowIsCustom ? text('Compare selected frames','比较所选帧') : text('Compare every frame','比较每一帧');
+  $('exact').disabled = !exactReady || !!busy || preflightBusy || !preflightResult?.compatible || !$('threshold').validity.valid ||
+    (preflightResult?.sources?.[0]?.kind === 'video' && !validWindow(windowStart, windowEnd, compareWindow));
   $('precision-note').textContent = !localPair()
     ? text('Open two local files to compare every pixel or frame.', '打开两份本地文件，即可逐像素或逐帧比较。')
     : !exactReady
@@ -269,6 +404,9 @@ function controls() {
 }
 function resetPrecision() {
   precisionResult = null;
+  precisionSnapshots = null;
+  $('workspace').classList.remove('has-result');
+  track.set(null);
   precisionError = null;
   precisionStatus = '';
   precisionProgress = 0;
@@ -313,10 +451,21 @@ function renderPrecision() {
   const psnr = quality.perfect ? '∞ dB' : Number.isFinite(quality.psnrDb)
     ? quality.psnrDb.toFixed(2) + ' dB' : '—';
   const verdict = $('precision-verdict');
-  verdict.classList.toggle('changed', !!result.changed);
-  verdict.textContent = result.changed
-    ? text('Difference found', '发现画面差异')
-    : text('No difference found', '未发现画面差异');
+  const verdictName = result.verdict || (result.changed ? 'changed' : 'same');
+  const verdictText = {
+    same: text('No difference found', '未发现画面差异'),
+    'within-tolerance': text('Within tolerance', '差异在容差内'),
+    changed: text('Difference found', '发现画面差异'),
+    incomplete: text('Comparison incomplete', '比较未完成'),
+    preview: text('Preview only', '仅为预览')
+  };
+  verdict.classList.toggle('changed', verdictName === 'changed' || verdictName === 'incomplete');
+  verdict.textContent = verdictText[verdictName] || verdictName;
+  const warning = coverage.complete === false || coverage.fullInputs === false;
+  $('precision-coverage').hidden = !warning;
+  $('precision-coverage').textContent = !warning ? '' : coverage.scope === 'window' || coverage.complete === false
+    ? text('Selected range only. This result does not cover both entire files.', '只比较了选定范围，结果未覆盖两份完整文件。')
+    : text('Only overlapping frames were checked. Unmatched frames remain outside the result.', '仅检查了重叠帧，未匹配的帧不在结论内。');
   const entries = [
     [text('Frames compared', '已比较帧数'), String(coverage.framesCompared ?? result.samples ?? '—')],
     [text('Changed frames', '差异帧数'), String(result.changedFrames ?? '—')],
@@ -337,7 +486,7 @@ function renderPrecision() {
   const completion = coverage.complete === false
     ? text(' · Incomplete', ' · 未完成') : '';
   const overlap = coverage.fullInputs === false && Number.isInteger(coverage.framesCompared)
-    ? text(' · Overlap ', ' · 重叠范围 ') +
+    ? (coverage.scope === 'window' ? text(' · Window ', ' · 所选区间 ') : text(' · Overlap ', ' · 重叠范围 ')) +
       `A #${coverage.startFrameA}–#${coverage.startFrameA + coverage.framesCompared - 1} / ${coverage.totalFramesA} · ` +
       `B #${coverage.startFrameB}–#${coverage.startFrameB + coverage.framesCompared - 1} / ${coverage.totalFramesB}` +
       ` (${clock(result.start)}–${clock(result.end)})`
@@ -347,6 +496,23 @@ function renderPrecision() {
       `x=${result.peakBounds.x}, y=${result.peakBounds.y} · ${result.peakBounds.width} × ${result.peakBounds.height}`
     : '';
   $('precision-detail').textContent = first + peak + completion + overlap + bounds;
+  const findings = Array.isArray(result.findings) ? result.findings : [];
+  $('precision-findings').hidden = findings.length === 0;
+  track.set(result);
+  track.move(state.time);
+  $('precision-events').replaceChildren(...findings.map((finding, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const lag = result.alignment.offsetFrames;
+    const span = i => '#' + (finding.startFrame + i) + (finding.endFrame - finding.startFrame > 1 ? '–' + (finding.endFrame - 1 + i) : '');
+    button.textContent = (index + 1) + ' · A ' + span(0) + ' / B ' + span(lag) +
+      (coverage.fps ? ' · ' + Math.round((finding.endFrame - finding.startFrame) * 1000 / coverage.fps) + ' ms' : '');
+    button.onclick = () => {
+      jump(precisionFrameTime(finding.peakFrame / (coverage.fps || 1)));
+      stage.scrollIntoView({ block:'nearest' });
+    };
+    return button;
+  }));
   $('precision-first').hidden = result.firstChangedTime == null;
   $('precision-first').textContent = text('Go to first change · ', '定位首个差异 · ') +
     (result.firstChangedTime == null ? '' : clock(result.firstChangedTime));
@@ -381,6 +547,28 @@ async function play() {
   try {
     await seekPair(state.time);
     if (!playing || ticket !== generation) return;
+    if (videos().some(s => s.preview)) {
+      const base = state.time;
+      const start = performance.now();
+      const advance = async now => {
+        if (!playing || ticket !== generation) return;
+        const t = base + (now - start) / 1000 * rate();
+        if (t >= range.end) {
+          pause();
+          if (loop) { state.time = range.start; play(); } else jump(range.end);
+          return;
+        }
+        try {
+          await seekPair(t);
+          if (!playing || ticket !== generation) return;
+          state.time = t;
+          paint(); updateTime();
+          requestAnimationFrame(advance);
+        } catch (error) { if (ticket === generation) { pause(); warn(error); } }
+      };
+      requestAnimationFrame(advance);
+      return;
+    }
     await Promise.all(videos().map(s => {
       s.element.playbackRate = rate();
       return s.element.play();
@@ -409,10 +597,17 @@ async function play() {
   } catch (e) { if (generation === ticket) { pause(); warn(e); } }
 }
 function changeOffset(value) {
+  forgetEvent();
   pause();
   state.offset = clampOffset(sources, value);
   analysis = null;
   resetPrecision();
+  if (preflightResult?.compatible) {
+    compareWindow = overlapFrames(preflightResult.sources, state.offset);
+    windowStart = compareWindow?.start ?? null;
+    windowEnd = compareWindow?.end ?? null;
+    windowIsCustom = false;
+  }
   controls();
   jump(state.time);
 }
@@ -428,16 +623,20 @@ $('earlier').onclick = () => changeOffset(state.offset - step());
 $('later').onclick = () => changeOffset(state.offset + step());
 $('reset').onclick = () => changeOffset(0);
 $('swap').onclick = () => {
+  forgetEvent(true);
   pause();
   sources.reverse();
   state.time += state.offset;
   state.offset *= -1;
   analysis = null;
   resetPrecision();
-  updateCards(); controls(); setMode(state.mode); jump(state.time);
+  updateCards(); controls(); setMode(state.mode); jump(state.time); runPreflight();
 };
 
 function install(pair) {
+  ++preflightId;
+  preflightBusy = false;
+  forgetEvent(true);
   if (sources) {
     pause();
     sources.filter(s => !pair.includes(s)).forEach(s => s.dispose?.());
@@ -445,8 +644,12 @@ function install(pair) {
   sources = pair;
   state.time = state.offset = 0;
   analysis = null;
+  preflightResult = null;
+  compareWindow = null;
+  windowStart = windowEnd = null;
+  windowIsCustom = false;
   resetPrecision();
-  updateCards(); controls(); setMode(state.mode); zoom(1);
+  updateCards(); renderPreflight(); controls(); setMode(state.mode); zoom(1);
   jump(0);
 }
 function choose(index) {
@@ -470,6 +673,7 @@ async function load(files,index) {
         install(pair);
         if (!localPair()) toast(text('Open the second file to finish the pair.', '再打开一个文件即可完成配对。'));
       }
+      await runPreflight();
     } catch (e) {
       opened.forEach(s => s.dispose());
       throw new Error(text('Could not open this file. Try a browser-compatible video or image.','无法打开文件，请选择浏览器能解码的视频或图片。'));
@@ -481,7 +685,17 @@ $('picker').onchange = e => {
   e.target.value = '';
   target = undefined;
 };
-$('open').onclick = $('dropzone').onclick = () => choose();
+$('open').onclick = $('dropzone').onclick = $('start-import').onclick = () => choose();
+$('sample').onclick = async () => {
+  const files = JSON.parse($('sample-clips').textContent).map(({name,base64}) =>
+    new File([Uint8Array.from(atob(base64), ch => ch.charCodeAt(0))], name, {type:'video/webm'}));
+  await load(files);
+  if (sources.every((s, i) => s.file === files[i])) {
+    setMode('wipe');
+    reveal(.47);
+    await $('exact').onclick();
+  }
+};
 $('demo').onclick = () => { install(demo()); reveal(.47); setMode('wipe'); };
 $('glitch').onclick = async () => {
   install(demo(true));
@@ -507,7 +721,7 @@ document.ondrop = e => {
   const card = e.target.closest('.file');
   load([...e.dataTransfer.files], card ? +card.dataset.index : undefined);
 };
-document.onpaste = e => { if (e.clipboardData.files.length) load([...e.clipboardData.files]); };
+document.onpaste = e => { if (!$('anchors') && e.clipboardData.files.length) load([...e.clipboardData.files]); };
 
 async function task(title, callback, cancellable = true) {
   if (busy) return;
@@ -530,6 +744,42 @@ async function task(title, callback, cancellable = true) {
   finally { dialog.close(); busy = null; controls(); }
 }
 
+function forgetEvent(reset = false) {
+  if (reset || marked?.controlFile) $('threshold').value = '0';
+  marked = savedProfile = undefined;
+}
+$('threshold').oninput = () => { resetPrecision(); controls(); };
+$('mark-event').onclick = async () => {
+  if (busy || !preflightResult?.compatible) return;
+  pause();
+  const files = sources.map(s => s.file);
+  const fps = preflightResult.sources[0].fps;
+  try {
+    const initial = marked || (compareWindow ? {
+      referenceFrame:windowStart, candidateFrame:windowStart + Math.round(state.offset * fps),
+      frames:windowIsCustom ? windowEnd - windowStart : Math.min(60, compareWindow.end - compareWindow.start)
+    } : {});
+    const choice = await chooseAnchors({files, sources:preflightResult.sources, text, initial});
+    if (!choice || !files.every((file, i) => sources[i].file === file)) return;
+    const {referenceFrame, candidateFrame, frames, name, controlFile, controlFrame} = choice;
+    const profile = controlFile && validateProfile({name, fps, referenceFrame, candidateFrame, frames,
+      control:{path:controlFile.name,frame:controlFrame}});
+    changeOffset((candidateFrame - referenceFrame) / fps);
+    marked = choice;
+    savedProfile = profile;
+    if (profile) $('threshold').value = '0';
+    windowStart = referenceFrame;
+    windowEnd = referenceFrame + frames;
+    windowIsCustom = true;
+    controls();
+    await jump((referenceFrame + .5) / fps);
+    $('exact').focus();
+  } catch (error) { warn(error); }
+};
+$('save-profile').onclick = () => {
+  if (savedProfile && precisionResult) download(new Blob([JSON.stringify(savedProfile, null, 2)], {type:'application/json'}), 'profile.json');
+};
+$('save-report').onclick = () => $('report').click();
 const preciseSigned = n => (n < 0 ? '' : '+') + Number(n.toFixed(7)) + ' s';
 function precisionFrameTime(time) {
   const fps = precisionResult?.coverage?.fps;
@@ -547,16 +797,38 @@ $('exact').onclick = async () => {
   const offset = state.offset;
   await task(text('Comparing every frame…', '正在逐帧比较…'), async ({signal, progress}) => {
     try {
-      const {result} = await compare(files, {
-        exact: true, offset, signal,
+      let threshold = $('threshold').valueAsNumber;
+      let profile;
+      if (savedProfile) {
+        const {result:normal} = await compare([files[0], marked.controlFile], {
+          ...profileWindow(savedProfile, marked.controlFrame), exact:true, signal,
+          onProgress: fraction => progress(fraction * .5)
+        });
+        if (normal.coverage.framesCompared !== savedProfile.frames || !normal.coverage.complete ||
+            normal.coverage.startFrameB !== marked.controlFrame || Math.abs(normal.coverage.fps - savedProfile.fps) > .001) {
+          throw new Error(text('Normal recording did not cover the same event.', '正常录屏没有覆盖同一事件。'));
+        }
+        threshold = calibratedThreshold(normal.peakScore, savedProfile.thresholdMultiplier);
+        profile = profileEvidence(savedProfile, normal.peakScore, threshold);
+        $('threshold').value = String(threshold);
+      } else if (marked) {
+        const {name,referenceFrame,candidateFrame,frames} = marked;
+        profile = {name,referenceFrame,candidateFrame,frames,threshold,fps:compareWindow.fps,
+          candidateRange:{startFrame:candidateFrame,endFrame:candidateFrame+frames}};
+      }
+      const compared = await compare(files, {
+        exact: true, offset, signal, timeline: true, threshold, profile, capture: true,
+        ...(windowIsCustom && preflightResult?.sources?.[0]?.kind === 'video'
+          ? {startFrame:windowStart, endFrame:windowEnd} : {}),
         onProgress: fraction => {
-          precisionProgress = bound(fraction, 0, 1);
+          precisionProgress = bound(savedProfile ? .5 + fraction * .5 : fraction, 0, 1);
           progress(precisionProgress);
           renderPrecision();
         }
       });
       if (signal.aborted) throw new DOMException('Comparison cancelled', 'AbortError');
-      precisionResult = result;
+      precisionResult = compared.result;
+      precisionSnapshots = compared.snapshots || null;
       precisionProgress = 1;
       precisionStatus = 'complete';
       renderPrecision();
@@ -569,6 +841,14 @@ $('exact').onclick = async () => {
   });
   controls();
   renderPrecision();
+  if (precisionResult && !precisionResult.quality.perfect) {
+    await jump(precisionFrameTime(precisionResult.peakTime));
+    if (state.mode === 'wipe' && precisionResult.peakBounds) {
+      const box = precisionResult.peakBounds;
+      reveal(bound((box.x - 8) / sources[0].width, .04, .96));
+    }
+  }
+  if (precisionResult) document.querySelector('main').scrollIntoView({block:'start'});
 };
 $('precision-first').onclick = () => {
   if (!precisionResult || precisionResult.firstChangedTime == null) return;
@@ -577,6 +857,7 @@ $('precision-first').onclick = () => {
 };
 $('precision-peak').onclick = async () => {
   if (!precisionResult) return;
+  stage.scrollIntoView({block:'nearest'});
   precisionLocateTime = precisionFrameTime(precisionResult.peakTime);
   precisionLocated = true;
   setMode('diff');
@@ -586,6 +867,26 @@ $('precision-peak').onclick = async () => {
 $('precision-align').onclick = () => {
   if (precisionResult?.suggestedOffset == null) return;
   changeOffset(precisionResult.suggestedOffset);
+};
+$('precision-copy').onclick = async () => {
+  if (!precisionResult) return;
+  try {
+    const value = JSON.stringify(precisionResult, null, 2);
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+    else {
+      const field = document.createElement('textarea');
+      field.value = value;
+      field.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+      document.body.append(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('Clipboard unavailable');
+    }
+    toast(text('Evidence JSON copied.', '证据 JSON 已复制。'));
+  } catch {
+    toast(text('Clipboard unavailable. Use a browser with clipboard access.', '无法使用剪贴板，请在允许复制的浏览器中打开。'));
+  }
 };
 
 function chart() {
@@ -676,9 +977,12 @@ $('gif').onclick = async () => {
 $('report').onclick = async () => {
   pause();
   await task(text('Packaging originals','正在打包原始文件'),async () => {
-    await seekPair(state.time);
+    if (!precisionSnapshots) await seekPair(state.time);
     const report = await makeReport({...state, durations:sources.map(s => s.duration),
-      files:sources.map(s => s.file), labels:sources.map(s => s.name), snapshots:sources.map(s => s.element)});
+      files:sources.map(s => s.file), labels:sources.map(s => s.name),
+      snapshots:precisionSnapshots || sources.map(s => s.preview || s.element),
+      snapshotTime: precisionResult?.frameTime ?? state.time,
+      evidence:precisionResult});
     download(report,'comparison.html');
   },false);
 };

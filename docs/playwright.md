@@ -8,6 +8,31 @@ Two recordings of the same clean page differed on all 96 overlapping frames. Whe
 
 Open `comparison.html` to scrub through the aligned clips in a browser that supports VP9. We saw accelerated playback fail in headless Chrome and Edge on one Windows machine. With the v1.2.1 report, a decoder error brings both sides back to the saved images at frame 29 (1.160 s). You can still switch views to inspect the error. Use the JSON to check which frames were measured.
 
+## Check the original recordings with the current source
+
+The published ZIP and v1.2.1 script below keep the original experiment reproducible. The current source checkout adds an event profile, so the CLI can measure the original recordings directly. It does not need the page-specific FFmpeg trimming step. Create `event.json` in the extracted recording folder:
+
+```json
+{
+  "name": "checkout-ready",
+  "fps": 25,
+  "referenceFrame": 6,
+  "candidateFrame": 0,
+  "frames": 60,
+  "control": { "path": "C-control.webm", "frame": 0 },
+  "thresholdMultiplier": 2
+}
+```
+
+From a built source checkout, pass paths to the extracted recordings and use new output filenames:
+
+```sh
+node bin/twinpeek.mjs ci /path/to/A-reference.webm /path/to/B-glitch.webm \
+  --profile /path/to/event.json --png B-diff.png --json B-result.json --report B-report.html
+```
+
+The normal A/C comparison yielded peak `0.002638191` and calibrated threshold `0.005276382` in the source checkout test. A frames `[6,66)` correspond to B frames `[0,60)`. Four frames changed, starting at A frame 34 and original B frame 28. Replacing B with E-early or F-late found four frames beginning at original B frames 15 and 45. D-clean and G-clean stayed within tolerance with zero flagged frames. D's event is at original frame 1, so set `candidateFrame` to 1 for that run. The report and JSON include the selected window, calibration and original frame ranges. The source browser app also lets you mark both anchors with **Align by a shared event**, inspect the `#score-map`, and **Save CI profile** after an exact check. See [profile format](profiles.md) and [GitHub Actions setup](actions.md).
+
 ## What the recording captured
 
 A [brief loading flash in Synapse](https://github.com/aellington89/synapse/issues/89) prompted a request to step through a recording. [HykuUp's deployment test](https://github.com/notch8/hykuup_knapsack/issues/718) asks how to separate a genuine visual regression from rendering noise. These are examples of the questions behind this experiment. The recordings below use a synthetic product page.
@@ -42,6 +67,6 @@ For each candidate the script checks coverage and compares the first changed fra
 
 ## Use the result in CI
 
-Require `coverage.complete`, `coverage.fullInputs` and `coverage.framesCompared === 60` for these clips. The verdict covers only the selected 2.4 seconds. For another page, choose a new landmark and validate the threshold with a known failure and separate clean runs. A small change can be diluted by averaging over a whole frame. Inspect the saved image before deciding what caused a difference.
+For the current source profile, require `coverage.complete`, `coverage.scope === "window"`, `coverage.framesCompared === 60`, and the expected anchor frames. `coverage.fullInputs` is false because the originals have frames outside this selected 2.4-second window. The earlier script checks complete trimmed clips instead. For another page, choose a new landmark and validate the threshold with a known failure and separate clean runs. A small change can be diluted by averaging over a whole frame. Inspect the saved image before deciding what caused a difference.
 
 For a paired example without timing variation, [run the one-frame browser test](https://madebynight.github.io/twinpeek/one-frame/). For programmatic use, see the [CLI and MCP guide](agents.md).
