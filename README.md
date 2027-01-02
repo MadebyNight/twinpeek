@@ -1,10 +1,26 @@
 # TwinPeek
 
-**Compare two videos frame by frame in your browser.** TwinPeek finds the first changed frame and highlights the largest difference. Try it on two eight-second recordings where an error hides “Add to bag” for just one frame.
+**Find a visual regression in two recordings.** TwinPeek checks every decoded frame in a selected range, shows where the change happened, and saves evidence that can be reopened offline. Try two eight-second recordings where an error hides “Add to bag” for one frame.
 
 [**Try the one-frame test in your browser**](https://madebynight.github.io/twinpeek/one-frame/) · [Open TwinPeek](https://madebynight.github.io/twinpeek/) · [Try the separate 400 ms demo](https://madebynight.github.io/twinpeek/#glitch) · [Download the offline app](https://github.com/MadebyNight/twinpeek/releases/latest/download/TwinPeek.html) · [简体中文](README.zh-CN.md)
 
 [![One changed frame at the Add to bag button, located by TwinPeek's exact comparison](assets/one-frame.png)](https://madebynight.github.io/twinpeek/one-frame/)
+
+## Use the current source checkout
+
+The workflow below is in this source checkout. The v1.2.1 download has the previous interface. To build this checkout locally, use Node.js 22+.
+
+```sh
+git clone https://github.com/MadebyNight/twinpeek.git
+cd twinpeek
+npm ci
+npm run build
+npm run dev
+```
+
+Open `http://127.0.0.1:4173/`. The built `dist/index.html` is also one portable offline file. It contains the one-frame sample, so **Try the 33 ms checkout glitch** works without downloading media. For your own pair, choose two files and read the compatibility check. If separate recordings began at different times, use **Align by a shared event** to mark the same visible frame in each original recording. Set a frame range on A and choose **Compare selected frames**. Use the score chart or a changed span to jump to a measured frame. Export a standalone HTML report and its JSON evidence. Select a separate normal control in the alignment dialog to calibrate the threshold and enable **Save CI profile**.
+
+For a repeatable Playwright check, [calibrate a profile against a separate normal recording](docs/profiles.md) and run `node bin/twinpeek.mjs ci A.webm B.webm --profile event.json --png diff.png --json result.json --report report.html`. [GitHub Actions setup](docs/actions.md) uploads the diff and JSON before failing a changed check. Exact checks require compatible, constant-rate SDR videos. The result only covers the selected window; unchecked frames remain listed in `coverage.unmatchedA/B`.
 
 ## Try the one-frame test
 
@@ -16,9 +32,9 @@ Everything runs locally. No account, install, watermark, or API key.
 
 ## Why did two clean Playwright runs differ on every frame?
 
-The recordings started at different points in the page load. All 96 overlapping frames differed. A script aligned seven recordings of a synthetic checkout page on the first appearance of a gold lamp and used two clean runs to set a threshold. In 60-frame windows, TwinPeek flagged four frames in each of three runs with an error and none in two other clean runs.
+The recordings started at different points in the page load. All 96 overlapping frames differed. In the current checkout, an event profile compares the original recordings directly, using the first appearance of a gold lamp as the frame anchor and a separate clean recording for the threshold. In 60-frame windows it flagged four frames in each of three runs with an error and none in two other clean runs. It mapped the findings back to frames 28, 15 and 45 of the original candidate recordings. These observations apply to this synthetic page and recording setup.
 
-[Download the seven recordings and open `peak.png`](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip) or [reproduce the test](docs/playwright.md). The script handles alignment specifically for this page.
+[Download the seven recordings and open `peak.png`](https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/TwinPeek-Playwright-QA.zip) or [reproduce the earlier v1.2.1 test](docs/playwright.md). That released script trims a page-specific landmark; the current checkout's [profile workflow](docs/profiles.md) compares the original files without that trim.
 
 ## Run it from an agent
 
@@ -38,18 +54,18 @@ Give a compatible agent the [TwinPeek skill](skills/twinpeek) with `npx skills a
 npx --yes --package=https://github.com/MadebyNight/twinpeek/releases/download/v1.2.1/twinpeek-1.2.1.tgz twinpeek before.webm after.webm --exact --fail-on-change
 ```
 
-**Comparing separate Playwright runs?** Start both clips at the same visible event and trim them to the same frame count before using this CI check. Startup frames, animation timing and compression can differ even on two clean runs. Inspect a clean pair first. If you allow noise, validate `--threshold` on a known failure too. It applies to the mean RGB difference across each frame, so it can hide small changes.
+**Comparing separate Playwright runs?** The pinned v1.2.1 package above needs aligned input clips. The current checkout accepts original clips with a [named event profile](docs/profiles.md). Record the same visible event in A, a separate normal control, and B. The CLI calibrates the threshold from A versus the control before checking B. Check a known fault too: a mean RGB threshold can hide a small local change.
 
 ## What you can do
 
 | Task | How |
 | --- | --- |
 | Compare two cuts, renders or encodes | Play in sync, step at a selected rate, loop, zoom up to 8× and drag to pan both views. Playback is muted. |
-| Line up two recordings | Enter a B offset in seconds or nudge it with `[` and `]`. A positive value shows a later frame of B. A scan may suggest an adjustment when the match is clear. |
-| Inspect tiny changes | Switch between wipe, side by side, opacity blend and absolute RGB difference. After an exact comparison, select **Locate peak difference** to show its changed area on the difference view. |
+| Line up two recordings | In the current checkout, mark the same visible event on A and B with **Align by a shared event**. An offset in seconds and `[` / `]` nudges remain available. A positive offset shows a later B frame. |
+| Inspect tiny changes | Switch between wipe, side by side, opacity blend and absolute RGB difference. Use the measured score map and changed spans to inspect each finding. **Locate peak difference** shows its bounds. |
 | Share a bug or a fix | Save a still PNG, a looping GIF from the playhead (up to 6 seconds), or an interactive offline HTML comparison of two local files. |
 
-**The HTML report embeds both full original files and their names**, which may contain audio, metadata or personal information. Newly exported video reports also embed one still from each video at the export position. If another browser cannot decode a video, the report shows the saved pair of stills and disables playback and timeline seeking. The comparison modes remain available for the stills. If a still is missing or unreadable, the report says the comparison cannot be shown. The saved stills show one moment and do not prove that every frame was checked.
+**The HTML report embeds both full original files and their names**, which may contain audio, metadata or personal information. A report exported after an exact check also embeds the verdict, selected range, findings and coverage; the original videos remain available for replay. Video reports save one still from each source at the export position. If another browser cannot decode a video, the report shows those stills and disables playback and timeline seeking. The saved stills show one moment; consult the embedded coverage evidence for what was measured.
 
 The combined input limit for a report is 100 MiB. Base64 adds about a third to the originals' size, plus the stills. Send a PNG or GIF when only the visible result should be shared. Reports reopen with the time, offset and comparison mode. Zoom and pan belong to the editor.
 

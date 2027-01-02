@@ -10,6 +10,7 @@
     "dev": "node scripts/serve.mjs",
     "test": "node --test tests/*.test.js",
     "test:e2e": "node scripts/browser-test.mjs",
+    "test:workflow": "node tests/ui-workflow.browser.mjs && node tests/regression.browser.mjs && node tests/decoder-fallback.browser.mjs",
     "test:agent": "node scripts/agent-test.mjs",
     "test:precision": "node scripts/precision-test.mjs",
     "prepack": "npm run build"
@@ -42,6 +43,8 @@
     "agent",
     "dist/index.html",
     "docs/agents.md",
+    "docs/profiles.md",
+    "docs/actions.md",
     "skills/twinpeek",
     "LICENSE",
     "README.zh-CN.md"

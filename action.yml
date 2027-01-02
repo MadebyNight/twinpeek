@@ -1,0 +1,141 @@
+name: TwinPeek visual regression
+description: Compare local recordings frame by frame and keep reproducible CI evidence.
+inputs:
+  a:
+    description: Reference image or video, relative to the caller workspace or absolute.
+    required: true
+  b:
+    description: Candidate image or video, relative to the caller workspace or absolute.
+    required: true
+  window:
+    description: Optional absolute A frame range START:END, with an exclusive end.
+    required: false
+    default: ''
+  threshold:
+    description: Optional normalized change threshold from 0 to 1.
+    required: false
+    default: ''
+  profile:
+    description: Optional JSON event profile. Cannot be combined with window or threshold.
+    required: false
+    default: ''
+  output-dir:
+    description: Directory for new evidence files, relative to the caller workspace or absolute.
+    required: false
+    default: twinpeek-evidence
+  report:
+    description: Generate an offline HTML report that embeds both source files.
+    required: false
+    default: 'false'
+  upload-artifact:
+    description: Upload diff.png and result.json to the workflow run, even when comparison fails.
+    required: false
+    default: 'true'
+  upload-report:
+    description: Also upload the HTML report containing both original media files. Requires report true.
+    required: false
+    default: 'false'
+  artifact-name:
+    description: Unique artifact name for this action invocation.
+    required: false
+    default: twinpeek-evidence
+outputs:
+  exit-code:
+    description: TwinPeek CI exit code, 0 pass, 1 changed, 2 incompatible, 3 incomplete, 4 invocation or output error.
+    value: ${{ steps.compare.outputs.exit-code }}
+  png:
+    description: Absolute path to diff.png, when generated.
+    value: ${{ steps.paths.outputs.png }}
+  json:
+    description: Absolute path to result.json, when generated.
+    value: ${{ steps.paths.outputs.json }}
+  report:
+    description: Absolute path to report.html, when requested and generated.
+    value: ${{ steps.paths.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Install TwinPeek dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci
+    - name: Build offline browser app
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm run build
+    - name: Install Chromium
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npx playwright install --with-deps chromium
+    - name: Prepare evidence paths
+      id: paths
+      shell: bash
+      env:
+        TWINPEEK_OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        set -euo pipefail
+        if [[ "$TWINPEEK_OUTPUT_DIR" == *$'\n'* || "$TWINPEEK_OUTPUT_DIR" == *$'\r'* ]]; then
+          echo 'Output directory cannot contain a newline' >&2
+          exit 4
+        fi
+        if [[ "$TWINPEEK_OUTPUT_DIR" = /* ]]; then
+          out="$TWINPEEK_OUTPUT_DIR"
+        else
+          out="$GITHUB_WORKSPACE/$TWINPEEK_OUTPUT_DIR"
+        fi
+        mkdir -p -- "$out"
+        out="$(cd -- "$out" && pwd -P)"
+        {
+          printf 'png=%s/diff.png\n' "$out"
+          printf 'json=%s/result.json\n' "$out"
+          printf 'report=%s/report.html\n' "$out"
+        } >> "$GITHUB_OUTPUT"
+    - name: Compare exact frames
+      id: compare
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        TWINPEEK_A: ${{ inputs.a }}
+        TWINPEEK_B: ${{ inputs.b }}
+        TWINPEEK_WINDOW: ${{ inputs.window }}
+        TWINPEEK_THRESHOLD: ${{ inputs.threshold }}
+        TWINPEEK_PROFILE: ${{ inputs.profile }}
+        TWINPEEK_REPORT: ${{ inputs.report }}
+        TWINPEEK_PNG: ${{ steps.paths.outputs.png }}
+        TWINPEEK_JSON: ${{ steps.paths.outputs.json }}
+        TWINPEEK_HTML: ${{ steps.paths.outputs.report }}
+      run: |
+        # The runner starts bash with errexit. Preserve non-zero verdicts as
+        # outputs so the next steps can publish evidence before failing the job.
+        set -euo pipefail
+        args=(ci "$TWINPEEK_A" "$TWINPEEK_B" --png "$TWINPEEK_PNG" --json "$TWINPEEK_JSON")
+        if [[ -n "$TWINPEEK_PROFILE" ]]; then args+=(--profile "$TWINPEEK_PROFILE"); fi
+        if [[ -n "$TWINPEEK_WINDOW" ]]; then args+=(--window "$TWINPEEK_WINDOW"); fi
+        if [[ -n "$TWINPEEK_THRESHOLD" ]]; then args+=(--threshold "$TWINPEEK_THRESHOLD"); fi
+        if [[ "$TWINPEEK_REPORT" == 'true' ]]; then args+=(--report "$TWINPEEK_HTML"); fi
+        code=0
+        node "$GITHUB_ACTION_PATH/bin/twinpeek.mjs" "${args[@]}" || code=$?
+        printf 'exit-code=%s\n' "$code" >> "$GITHUB_OUTPUT"
+        exit 0
+    - name: Upload diff and JSON evidence
+      if: ${{ always() && inputs.upload-artifact == 'true' && (steps.compare.outputs.exit-code == '0' || steps.compare.outputs.exit-code == '1' || steps.compare.outputs.exit-code == '3') }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ steps.paths.outputs.png }}
+          ${{ steps.paths.outputs.json }}
+        if-no-files-found: ignore
+    - name: Upload embedded media report
+      if: ${{ always() && inputs.upload-report == 'true' && inputs.report == 'true' && (steps.compare.outputs.exit-code == '0' || steps.compare.outputs.exit-code == '1' || steps.compare.outputs.exit-code == '3') }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}-report
+        path: ${{ steps.paths.outputs.report }}
+        if-no-files-found: ignore
+    - name: Enforce comparison verdict
+      if: ${{ always() && steps.compare.outcome == 'success' }}
+      shell: bash
+      env:
+        TWINPEEK_EXIT_CODE: ${{ steps.compare.outputs.exit-code }}
+      run: exit "${TWINPEEK_EXIT_CODE:-4}"

@@ -21,15 +21,56 @@ jobs:
         run: npm ci
       - name: Install FFmpeg for generated video tests
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-      - name: Unit tests
-        run: npm test
-      - name: Build standalone site
-        run: npm run build
       - name: Install Chromium and system dependencies
         run: npx playwright install --with-deps chromium
+      - name: Build standalone site
+        run: npm run build
+      - name: Unit tests
+        run: npm test
       - name: Browser tests
         run: npm run test:e2e
+      - name: Regression review workflow
+        run: npm run test:workflow
       - name: CLI and MCP integration
         run: npm run test:agent
       - name: Frame accuracy and native resolution
         run: npm run test:precision
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Unchanged window passes
+        uses: ./
+        id: clean
+        with:
+          a: assets/one-frame/A-original.webm
+          b: assets/one-frame/B-checkout.webm
+          window: '97:101'
+          output-dir: clean
+          upload-artifact: 'false'
+      - name: A single bad frame fails and preserves evidence
+        id: changed
+        uses: ./
+        continue-on-error: true
+        with:
+          a: assets/one-frame/A-original.webm
+          b: assets/one-frame/B-checkout.webm
+          window: '100:103'
+          output-dir: changed
+          report: 'true'
+      - name: Verify both verdicts and local artifacts
+        env:
+          CLEAN: ${{ steps.clean.outputs.exit-code }}
+          CHANGED: ${{ steps.changed.outputs.exit-code }}
+          OUTCOME: ${{ steps.changed.outcome }}
+        run: |
+          test "$CLEAN" = 0
+          test "$CHANGED" = 1
+          test "$OUTCOME" = failure
+          test -s changed/diff.png && test -s changed/report.html
+          node -e "const r = require('./changed/result.json'); if (r.changedFrames !== 1 || r.firstChangedFrame !== 101) process.exit(1)"

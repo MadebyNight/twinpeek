@@ -1,5 +1,5 @@
 import { analyze } from './analysis.js';
-import { compareExact } from './exact.js';
+import { compareExact, inspectExactSources } from './exact.js';
 import { makeReport } from './export.js';
 import { openSource, rangeFor, seekSource } from './media.js';
 import { dimensions, drawSource, render } from './render.js';
@@ -67,6 +67,30 @@ function toPng(target) {
   });
 }
 
+function checkFiles(files) {
+  if (!Array.isArray(files) || files.length !== 2 || files.some(file => !(file instanceof File))) {
+    throw new TypeError('compare requires exactly two browser File objects');
+  }
+}
+
+/** Check exact-mode compatibility locally, without uploading or rendering a report. */
+export async function preflight(files) {
+  const sources = [];
+  try {
+    checkFiles(files);
+    for (const file of files) sources.push(await openSource(file));
+    const { fps, frames } = await inspectExactSources(sources);
+    return { compatible: true, reason: null, sources: sources.map((source, i) => ({
+      ...sourceDetails(source), fps, frames: frames[i],
+    })) };
+  } catch (error) {
+    return { compatible: false, reason: error?.message || String(error),
+      sources: sources.map(source => ({ ...sourceDetails(source), fps: null, frames: null })) };
+  } finally {
+    for (const source of sources) source.dispose();
+  }
+}
+
 /**
  * Compare two browser Files without uploading either one.
  * Times and offsets are seconds on A's clock; B is displayed at A + offset.
@@ -74,9 +98,7 @@ function toPng(target) {
  * different exported frame. Callers own the returned Blob objects.
  */
 export async function compare(files, options = {}) {
-  if (!Array.isArray(files) || files.length !== 2 || files.some(file => !(file instanceof File))) {
-    throw new TypeError('compare requires exactly two browser File objects');
-  }
+  checkFiles(files);
   if (!options || typeof options !== 'object') {
     throw new TypeError('options must be an object');
   }
@@ -89,6 +111,13 @@ export async function compare(files, options = {}) {
   const requestedTime = options.at === undefined ? undefined : optionalTime(options.at, 'at');
   if (options.vmaf) throw new Error('VMAF requires the local Node, CLI or MCP interface');
   if (options.exact !== undefined && typeof options.exact !== 'boolean') throw new TypeError('exact must be a boolean');
+  if (options.timeline !== undefined && typeof options.timeline !== 'boolean') {
+    throw new TypeError('timeline must be a boolean');
+  }
+  if ((options.startFrame !== undefined || options.endFrame !== undefined) &&
+      !(options.exact || options.fullResolution)) {
+    throw new RangeError('Frame windows require exact comparison');
+  }
   options.signal?.throwIfAborted();
   const sources = [];
 
@@ -105,18 +134,32 @@ export async function compare(files, options = {}) {
     if (options.exact || options.fullResolution) {
       const { result, image, snapshots } = await compareExact(sources, {
         offset, threshold, at: requestedTime, mode, split, blend, png: options.png, report: options.report,
+        capture: options.capture,
         signal: options.signal, onProgress: options.onProgress,
+        startFrame: options.startFrame, endFrame: options.endFrame, timeline: options.timeline,
       });
       const output = { result: { schemaVersion: 1, sources: sources.map(sourceDetails),
-        ...result, mode, threshold, changed: result.peakScore > threshold } };
+        ...result, mode, threshold, changed: result.peakScore > threshold,
+        verdict: result.coverage.scope === 'overlap' ? 'incomplete' : result.quality.perfect ? 'same' :
+          result.peakScore > threshold ? 'changed' : 'within-tolerance' } };
+      if (options.profile) {
+        const p = options.profile;
+        const c = result.coverage;
+        if (!c.fps || !Number.isFinite(p.fps) || Math.abs(p.fps - c.fps) > 0.001 || c.startFrameA !== p.referenceFrame ||
+            c.startFrameB !== p.candidateFrame || c.framesCompared !== p.frames || p.threshold !== threshold) {
+          throw new RangeError('Event profile does not match the measured frame rate, anchors, range or threshold');
+        }
+        output.result.profile = p;
+      }
       if (image) output.png = await toPng(image);
+      if (snapshots) output.snapshots = snapshots;
       if (options.report) {
         const reportTime = result.frameTime + (result.coverage.fps ? 0.5 / result.coverage.fps : 0);
         output.report = await makeReport({
           files, offset: result.offset, time: reportTime,
           mode, split, blend,
           labels: sources.map(source => source.name), durations: sources.map(source => source.duration),
-          snapshots, snapshotTime: result.frameTime,
+          snapshots, snapshotTime: result.frameTime, evidence: output.result,
         });
       }
       return output;
@@ -181,6 +224,7 @@ export async function compare(files, options = {}) {
       mode,
       threshold,
       changed: peakScore > threshold,
+      verdict: 'preview',
       coverage: { strategy: 'preview', width: SAMPLE_WIDTH, height: SAMPLE_HEIGHT,
         complete: false, fullInputs: false, sampleCount: samples },
     };
@@ -201,7 +245,8 @@ export async function compare(files, options = {}) {
         blend,
         labels: sources.map(source => source.name),
         durations: sources.map(source => source.duration),
-        snapshots: sources.map(source => source.element),
+        snapshots: sources.map(source => source.preview || source.element),
+        evidence: output.result,
       });
     }
     return output;
