@@ -870,8 +870,8 @@ $('precision-align').onclick = () => {
 };
 $('precision-copy').onclick = async () => {
   if (!precisionResult) return;
+  const value = JSON.stringify(precisionResult, null, 2);
   try {
-    const value = JSON.stringify(precisionResult, null, 2);
     if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
     else {
       const field = document.createElement('textarea');
@@ -885,7 +885,8 @@ $('precision-copy').onclick = async () => {
     }
     toast(text('Evidence JSON copied.', '证据 JSON 已复制。'));
   } catch {
-    toast(text('Clipboard unavailable. Use a browser with clipboard access.', '无法使用剪贴板，请在允许复制的浏览器中打开。'));
+    download(new Blob([value], {type:'application/json'}), 'evidence.json');
+    toast(text('Clipboard unavailable. Saving evidence as JSON.', '剪贴板不可用，已改为下载 JSON 证据。'));
   }
 };
 
